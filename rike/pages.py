@@ -9,6 +9,12 @@ from .i18n import tr
 
 DEFAULT_BACKGROUND = "#0c0d10"
 WRAP = 580
+PLACES = {
+    "junto": ("Junto com a voz", "As mensagens do jogo entram na mesma legenda das falas."),
+    "separado": ("Em outro lugar", "O chat do jogo ganha uma legenda só dele. Letra, cor e transparência são as "
+                                   "mesmas da tela Legenda."),
+    "historico": ("Só no histórico", "As mensagens aparecem só em Ao vivo, e a legenda fica livre para a voz."),
+}
 
 
 class Form:
@@ -117,8 +123,20 @@ def game(app, parent) -> None:
                 "Lê as mensagens na área marcada da tela, em inglês, espanhol e turco. "
                 "Deixe o chat aberto e a legenda fora dessa área.", app.apply_game_chat)
     form.button("Marcar área do chat", "Arraste o mouse em volta das mensagens do jogo.", app.select_area)
-    form.toggle("Só no histórico, sem legenda", "game_history_only",
-                "As mensagens aparecem só em Ao vivo, e a legenda fica livre para a voz.")
+    form.section("Onde mostrar a tradução")
+    names = {tr(label): place for place, (label, _hint) in PLACES.items()}
+    place = app.config["game_place"] if app.config["game_place"] in PLACES else "junto"
+    choice = ctk.CTkSegmentedButton(form.box, values=list(names), font=theme.font(14), fg_color=theme.CARD, height=36,
+                                    command=lambda v: app.set_game_place(names[v]),
+                                    unselected_color=theme.CARD, unselected_hover_color=theme.SELECTED,
+                                    selected_color=theme.BORDER, selected_hover_color=theme.BORDER,
+                                    text_color=theme.TEXT)
+    choice.pack(anchor="w", pady=(4, 6))
+    choice.set(tr(PLACES[place][0]))
+    form.note(PLACES[place][1])
+    if place == "separado":
+        form.button("Mover legenda do chat", "Arraste para outro lugar; a roda do mouse muda a largura. "
+                    "Clique de novo para fixar.", app.move_game_caption)
 
 
 def settings(app, parent) -> None:

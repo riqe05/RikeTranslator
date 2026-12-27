@@ -96,6 +96,12 @@ for i in range(40):
     if i == 20: sp.stop("Ana", 2.0); sp.start("Bob", 2.0)
     cap.handle(loud_, i / 10)
 assert [x for x in parts if x.final], "não separou"
+# "só no histórico" das versões antigas continua valendo
+import json
+old = pathlib.Path(tempfile.mkdtemp()) / "config.json"
+old.write_text(json.dumps({"game_history_only": True, "language": "Russo"}), encoding="utf-8")
+assert Config(old)["game_place"] == "historico" and Config(old)["language"] == "Russo"
+old.write_text(json.dumps({"game_history_only": True, "game_place": "separado"}), encoding="utf-8"); assert Config(old)["game_place"] == "separado"
 # idioma de cada pessoa
 from types import SimpleNamespace as NS
 c = Config(); c["ui_language"] = "pt"; c["people_languages"] = {"Ana": "Espanhol", "Ivan": "Automático"}; asked = []
@@ -135,6 +141,8 @@ for path in (ROOT / "rike").glob("*.py"):
                     if a.value not in i18n.EN: missing.append((path.name, a.value))
                 elif isinstance(a, ast.Constant) and isinstance(a.value, str) and " " in a.value and a.value not in i18n.EN:
                     missing.append((path.name, a.value))
+from rike.pages import PLACES
+missing += [x for pair in PLACES.values() for x in pair if x not in i18n.EN]
 from rike.app import HINTS
 for hint in HINTS.values():
     for text in ([hint] if isinstance(hint, str) else [hint("Automático"), hint("Turco")]):

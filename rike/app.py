@@ -9,7 +9,6 @@ import time
 import tkinter as tk
 import webbrowser
 from tkinter import colorchooser, messagebox
-from tkinter import font as tkfont
 
 import customtkinter as ctk
 
@@ -17,6 +16,7 @@ from . import __version__, i18n, icons, logs, pages, theme, update
 from .audio import Capture, Segmenter
 from .config import AUTO, DEFAULT, HOME, LANGUAGES, Config, Dictionary, save_history
 from .gamechat import GameChat
+from .history import History
 from .i18n import tr
 from .overlay import Overlay
 from .popup import ReplyPopup
@@ -64,9 +64,10 @@ class App:
         self.key.trace_add("write", lambda *_: self.set("api_key", self.key.get().strip()))
         root.title(f"RikeTranslator {__version__}")
         root.geometry("900x640")
-        root.minsize(820, 600)
+        root.minsize(890, 600)
         root.configure(fg_color=theme.BG)
         self.overlay = Overlay(root, self.config)
+        self.game_overlay = Overlay(root, self.config, "game_overlay", "⚓ Chat do jogo")
         self.popup = ReplyPopup(root, self)
         self._build()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -143,12 +144,17 @@ class App:
                  lambda v: self.set("engine", next(k for k, n in ENGINES.items() if n == v)), 214),
                 ("Velocidade", list(Segmenter.SPEEDS), self.config["speed"], self.set_speed, 146)):
             card = ctk.CTkFrame(top, fg_color="transparent")
-            card.pack(side="left", padx=(0, 18))
+            card.pack(side="left", padx=(0, 14))
             theme.label(card, tr(title), 12, theme.MUTED, height=16).pack(fill="x", padx=9)
             menu = theme.menu(card, values, current, command, width=width, color=theme.BG, font=theme.font(15, True))
             menu.pack(anchor="w")
             names = {tr(v): v for v in values}
             Tooltip(card, lambda t=title, m=menu, n=names: tr(HINTS[t](n[m.get()]) if t in HINTS else HINTS[n[m.get()]]))
+
+        self.split_button = theme.button(top, "", self.toggle_split, width=78, height=32)
+        self.split_button.pack(side="right", anchor="s")
+        Tooltip(self.split_button, lambda: tr("Mostra tudo na mesma lista." if self.config["split_live"] else
+                                              "Mostra o TeamSpeak de um lado e o chat do jogo do outro."))
 
         reply = ctk.CTkFrame(page, fg_color=theme.CARD, corner_radius=14)
         reply.pack(side="bottom", fill="x", pady=(12, 0))
@@ -167,24 +173,51 @@ class App:
         self.live = LivePreview(self, self.reply, reply, end, wrap=470, fill="x", padx=18, pady=(2, 0))
         self.reply.bind("<Key>", lambda e: e.keysym != "Return" and self.notice.configure(text=""), add="+")
 
-        self.history = ctk.CTkTextbox(page, fg_color="transparent", text_color=theme.SOFT, wrap="word",
-                                      font=theme.font(15), height=80)
-        self.history.pack(fill="both", expand=True)
-        scale = ctk.ScalingTracker.get_widget_scaling(self.root)
-        text = self.history._textbox  # colunas e letra grande: o CTkTextbox não deixa configurar
-        name_end, start = int(172 * scale), int(190 * scale)
-        text.configure(tabs=(name_end, "right", start, "left"))
-        text.tag_configure("row", lmargin2=start, rmargin=int(8 * scale), spacing1=int(7 * scale), spacing3=int(7 * scale))
-        text.tag_configure("time", foreground=theme.MUTED, font=(theme.FAMILY, -int(12 * scale)))
-        text.tag_configure("last", foreground=theme.TEXT, font=(theme.FAMILY, -int(23 * scale), "bold"))
-        self.name_font = tkfont.Font(self.root, family=theme.FAMILY, size=-int(15 * scale), weight="bold")
-        self.name_width = name_end - int(50 * scale)
-        self.empty = theme.label(self.history, tr("O que as pessoas disserem aparece aqui.\nAperte Iniciar para começar."),
-                                 16, theme.MUTED, justify="center", anchor="center")
-        self.empty.place(relx=0.5, rely=0.45, anchor="center")
+        self.lists = None
+        self._lists()
+
+    def _lists(self) -> None:
+        """Uma lista só, ou TeamSpeak e chat do jogo lado a lado com uma linha que dá para arrastar."""
+        if self.lists is not None:
+            self.lists.destroy()
+        split = self.config["split_live"]
+        self.split_button.configure(text=tr("Juntar" if split else "Dividir"))
+        self.lists = ctk.CTkFrame(self.live_page, fg_color="transparent")
+        self.lists.pack(fill="both", expand=True)
+        color = self.config.color_for
+        if not split:
+            self.history = self.game_history = History(
+                self.lists, color, "O que as pessoas disserem aparece aqui.\nAperte Iniciar para começar.")
+        else:
+            scale = ctk.ScalingTracker.get_widget_scaling(self.root)
+            panes = self.panes = tk.PanedWindow(self.lists, orient="horizontal", bg=theme.SELECTED, bd=0,
+                                                sashwidth=int(5 * scale), sashrelief="flat", opaqueresize=True,
+                                                sashcursor="sb_h_double_arrow")
+            panes.pack(fill="both", expand=True)
+            boxes = []
+            for title, empty in (("TeamSpeak", "As falas e o chat do TeamSpeak aparecem aqui."),
+                                 ("⚓ Chat do jogo", "Ligue a leitura em Chat do jogo para ver as mensagens aqui.")):
+                side = tk.Frame(panes, bg=theme.BG)
+                panes.add(side, minsize=int(190 * scale), stretch="always")
+                theme.label(side, tr(title), 13, theme.MUTED, bold=True, height=20).pack(fill="x", padx=10)
+                boxes.append(History(side, color, empty, narrow=True))
+            self.history, self.game_history = boxes
+            panes.bind("<Configure>", lambda e: panes.after_idle(self._place_line, panes))
+            panes.bind("<ButtonRelease-1>", lambda _e: self._keep_line())
         for entry in self.entries[-200:]:
             self._write(*entry)
-        self.history.configure(state="disabled")
+
+    def _place_line(self, panes) -> None:
+        """Mantém a proporção quando a janela muda de tamanho."""
+        if panes.winfo_exists() and panes.winfo_width() > 50:
+            panes.sash_place(0, int(panes.winfo_width() * self.config["split_ratio"]), 1)
+
+    def _keep_line(self) -> None:
+        self.set("split_ratio", round(max(0.2, min(0.8, self.panes.sash_coord(0)[0] / self.panes.winfo_width())), 3))
+
+    def toggle_split(self) -> None:
+        self.set("split_live", not self.config["split_live"])
+        self._lists()
 
     def show_tab(self, tab: str) -> None:
         self.tab = tab
@@ -203,25 +236,13 @@ class App:
         else:
             self.pages.pack_forget()
             self.live_page.pack(fill="both", expand=True)
-            self.history.see("end")
-
-    def _fit_name(self, name: str) -> str:
-        if self.name_font.measure(name) <= self.name_width:
-            return name
-        while name and self.name_font.measure(name + "…") > self.name_width:
-            name = name[:-1]
-        return name.rstrip() + "…"
+            self.history.bottom()
+            self.game_history.bottom()
 
     def _write(self, when: str, name: str, text: str, icon: str) -> None:
-        self.empty.place_forget()
-        box = self.history._textbox
-        color = GAME_COLOR if icon == "⚓" else self.config.color_for(name.split(" + ")[0])
-        box.tag_configure(f"c{color}", foreground=color, font=self.name_font)
-        box.tag_remove("last", "1.0", "end")
-        box.insert("end", when, ("row", "time"), "\t" + self._fit_name(f"{icon} {name}".strip()), ("row", f"c{color}"),
-                   "\t", "row", text.replace("\n", " ") + "\n", ("row", "last"))
-        box.tag_raise("last")
-        box.see("end")
+        game = icon == "⚓"
+        color = GAME_COLOR if game else self.config.color_for(name.split(" + ")[0])
+        (self.game_history if game else self.history).write(when, name, text, icon, color)
 
     # ---------- avisos ----------
     def _banner(self, text: str, color: str, action: str, command):
@@ -282,8 +303,30 @@ class App:
     def set_look(self, key: str, value: int) -> None:
         if value != self.config[key]:
             self.set(key, value)
-            self.overlay.apply_alpha()
-            self.overlay.preview()
+            self._refresh_captions()
+
+    def _captions(self) -> list:
+        """As legendas em uso: a da voz e, se separada, a do chat do jogo."""
+        return [self.overlay] + ([self.game_overlay] if self.config["game_place"] == "separado" else [])
+
+    def _refresh_captions(self) -> None:
+        for overlay in self._captions():
+            overlay.apply_alpha()
+            overlay.preview()
+
+    def set_game_place(self, place: str) -> None:
+        self.set("game_place", place)
+        self.game_overlay.clear()
+        self.game_overlay.hidden = self.overlay.hidden
+        if place == "separado":
+            self.game_overlay.preview()
+        self.root.after(10, lambda: self.tab == "Chat do jogo" and self.show_tab(self.tab))
+
+    def move_game_caption(self) -> None:
+        self.game_overlay.toggle_moving()
+        covering = not self.game_overlay.moving and self.game_overlay.covers(self.config["chat_region"])
+        self.notice.configure(text=tr("Essa legenda está em cima da área do chat. Mude de lugar para o app conseguir "
+                                      "ler as mensagens.") if covering else "", text_color=theme.RED)
 
     def set_speed(self, name: str) -> None:
         self.set("speed", name)
@@ -319,7 +362,7 @@ class App:
     def set_background(self, color: str) -> None:
         self.set("background", color)
         self.swatch.configure(fg_color=color)
-        self.overlay.preview()
+        self._refresh_captions()
 
     def reset_settings(self) -> None:
         if not messagebox.askyesno(tr("Redefinir"), tr("Voltar todos os ajustes ao padrão?\n\nA chave, o idioma "
@@ -333,9 +376,9 @@ class App:
             self.capture.segmenter.set_speed(self.config["speed"])
         self.apply_popup()
         self.apply_tray()
-        self.overlay.moving = self.overlay.hidden = False
-        self.overlay.apply_alpha()
-        self.overlay.preview()
+        self.game_overlay.clear()
+        self.overlay.moving = self.overlay.hidden = self.game_overlay.hidden = False
+        self._refresh_captions()
 
         def redraw():
             self._build()
@@ -409,8 +452,18 @@ class App:
             if self.config["popup"]:
                 self.popup.open()
             return
-        {"start": self.toggle, "repeat": self.overlay.repeat, "hide": self.overlay.toggle_hidden,
-         "move": self.overlay.toggle_moving}[action]()
+        if action == "start":
+            self.toggle()
+        elif action == "move":
+            self.overlay.toggle_moving()
+        elif action == "repeat":
+            for overlay in self._captions():
+                overlay.repeat()
+        else:
+            hidden = not self.overlay.hidden
+            for overlay in (self.overlay, self.game_overlay):
+                overlay.hidden = hidden
+                overlay.draw()
 
     def add_person(self, name: str) -> None:
         if name in self.people:
@@ -487,6 +540,7 @@ class App:
         self.session += 1
         session = self.session
         self.overlay.captions.clear()
+        self.game_overlay.captions.clear()
 
         def status(text):
             self.post(self.set_status, text)
@@ -606,9 +660,13 @@ class App:
         else:
             key, shown = session * 100000 + caption.number, caption.text
         icon = "⚓" if caption.game else "✉" if caption.chat else ""
-        only_history = caption.chat and self.config["game_history_only" if caption.game else "chat_history_only"]
-        if not only_history:
-            self.overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None)
+        if caption.game:
+            place = self.config["game_place"]
+            overlay = {"junto": self.overlay, "separado": self.game_overlay}.get(place)
+        else:
+            overlay = None if caption.chat and self.config["chat_history_only"] else self.overlay
+        if overlay:
+            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None)
         if not caption.final:
             return
         if not caption.chat:
@@ -616,9 +674,7 @@ class App:
         save_history(f"{icon} {caption.name}".strip(), caption.text)
         entry = (time.strftime("%H:%M"), caption.name, caption.text, icon)
         self.entries.append(entry)
-        self.history.configure(state="normal")
         self._write(*entry)
-        self.history.configure(state="disabled")
         if self.wizard:
             self.wizard.caption_arrived()
 

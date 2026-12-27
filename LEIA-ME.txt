@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.1
+﻿RIKETRANSLATOR 3.2
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -18,7 +18,9 @@ Chat do jogo (SeaBattles)
 Chat do jogo > "Marcar área do chat" e arraste em volta das mensagens.
 Depois é só Iniciar. O chat precisa ficar aberto e a legenda fora dessa área.
 Lê inglês, espanhol e turco, sem enviar imagens para a internet.
-Para não ocupar a legenda, ligue "Só no histórico" (tem uma chave para cada chat).
+Para não ocupar a legenda, use "Só no histórico" (há uma opção para cada
+chat). Em Chat do jogo, "Em outro lugar" dá a ele uma legenda separada.
+Em Ao vivo, "Dividir" põe o TeamSpeak de um lado e o chat do jogo do outro.
 
 PC mais fraco
 Ajustes > Modo leve. Usa modelos menores (outro download na primeira vez) e pesa
@@ -48,6 +50,7 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.2 - Ao vivo dividido entre TeamSpeak e chat do jogo; legenda do chat do jogo em outro lugar (opcionais)
 3.1 - nome de quem está com o microfone aberto não gruda mais nos outros; "ignorar" tira o nome da legenda
 3.0 - visual novo com menu lateral; Modo leve para PCs mais fracos; explicação de cada opção
 2.2 - idioma de cada pessoa; chat do jogo: mensagens de moderadores e nicks citados na mensagem

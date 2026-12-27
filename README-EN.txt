@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.1
+﻿RIKETRANSLATOR 3.2
 
 In the app, switch to English in "Ajustes" (Settings) > "Idioma do app".
 In English mode, captions are translated into English and you reply in English.
@@ -21,7 +21,9 @@ Game chat (SeaBattles)
 Game chat > "Select chat area" and drag around the messages.
 Then press Start. Keep the chat open and the captions outside that area.
 Reads English, Spanish and Turkish; screen images are never sent online.
-To keep chats out of the captions, turn on "History only" (one switch per chat).
+To keep chats out of the captions, use "History only" (one option per chat).
+In Game chat, "Somewhere else" gives it separate captions. In Live, "Split" puts
+TeamSpeak on one side and game chat on the other.
 
 Slower PC
 Settings > Light mode. Uses smaller models (another download the first time) and

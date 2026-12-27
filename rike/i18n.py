@@ -124,6 +124,21 @@ EN = {
     "Sem placa NVIDIA.": "No NVIDIA card.",
     "Sem placa NVIDIA. Se ficar lento, ligue o Modo leve em Ajustes.":
         "No NVIDIA card. If it is slow, turn on Light mode in Settings.",
+    "Dividir": "Split", "Juntar": "Merge", "⚓ Chat do jogo": "⚓ Game chat", "TeamSpeak": "TeamSpeak",
+    "Mostra tudo na mesma lista.": "Shows everything in one list.",
+    "Mostra o TeamSpeak de um lado e o chat do jogo do outro.": "Shows TeamSpeak on one side and game chat on the other.",
+    "As falas e o chat do TeamSpeak aparecem aqui.": "TeamSpeak voice and chat show up here.",
+    "Ligue a leitura em Chat do jogo para ver as mensagens aqui.": "Turn on Game chat reading to see messages here.",
+    "Onde mostrar a tradução": "Where to show the translation",
+    "Junto com a voz": "With voice", "Em outro lugar": "Somewhere else", "Só no histórico": "History only",
+    "As mensagens do jogo entram na mesma legenda das falas.": "Game messages share the voice captions.",
+    "O chat do jogo ganha uma legenda só dele. Letra, cor e transparência são as mesmas da tela Legenda.":
+        "Game chat gets its own captions. Font, color and transparency follow the Captions page.",
+    "Mover legenda do chat": "Move chat captions",
+    "Arraste para outro lugar; a roda do mouse muda a largura. Clique de novo para fixar.":
+        "Drag it somewhere else; the mouse wheel changes the width. Click again to lock it.",
+    "Essa legenda está em cima da área do chat. Mude de lugar para o app conseguir ler as mensagens.":
+        "These captions cover the chat area. Move them so the app can read the messages.",
     # assistente
     "Assistente de primeira vez": "Setup assistant", "Passo {n} de {total}": "Step {n} of {total}",
     "1. Abra o TeamSpeak 3": "1. Open TeamSpeak 3", "TeamSpeak encontrado.": "TeamSpeak found.",

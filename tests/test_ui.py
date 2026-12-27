@@ -104,12 +104,35 @@ def steps():
     def arrive(text, chat, game):
         app.show_caption(app.session, Caption(9000 + len(app.entries), "Mehmet", text, True, 0.0, chat, game))
         assert app.entries[-1][2] == text  # o histórico recebe sempre
-    app.set("game_history_only", True)
+    app.set_game_place("historico")
     arrive("jogo 1", True, True); arrive("ts 1", True, False); arrive("voz 1", False, False)
-    app.set("game_history_only", False); app.set("chat_history_only", True)
+    app.set_game_place("junto"); app.set("chat_history_only", True)
     arrive("jogo 2", True, True); arrive("ts 2", True, False); arrive("voz 2", False, False)
     assert drawn == ["ts 1", "voz 1", "jogo 2", "voz 2"], drawn
-    app.overlay.show = original; app.running = False
+    app.overlay.show = original; app.set("chat_history_only", False)
+    # legenda do chat em outro lugar e Ao vivo dividido
+    app.show_tab("Chat do jogo"); app.set_game_place("separado"); app.set("chat_region", [0, 0, 400, 300])
+    app.overlay.captions.clear()
+    arrive("Vou na frente.", False, False); arrive("Mais navios!", True, True)
+    assert [c[2] for c in app.overlay.captions.values()] == ["Vou na frente."] and [c[2] for c in app.game_overlay.captions.values()] == ["Mais navios!"]
+    shot("21-separado"); assert app.game_overlay.win.winfo_ismapped() and app.overlay.win.winfo_ismapped()
+    app.move_game_caption(); assert app.game_overlay.moving and not app.overlay.moving; shot("22-movendo")
+    app.config["game_overlay_x"], app.config["game_overlay_bottom"] = 50, 200; app.game_overlay.draw()
+    app.move_game_caption(); assert app.notice.cget("text")  # avisa que cobre o chat
+    app.config["game_overlay_x"], app.config["game_overlay_bottom"] = 500, 700; app.move_game_caption(); app.move_game_caption(); assert not app.notice.cget("text")
+    app.on_key("hide"); assert not app.game_overlay.win.winfo_ismapped() and not app.overlay.win.winfo_ismapped(); app.on_key("hide")
+    app.show_tab("Ao vivo"); app.toggle_split(); root.update()
+    for n in range(3): arrive(f"Precisamos de ajuda na ilha do norte, tem uma frota chegando {n}", True, True); arrive(f"Estou indo {n}", False, False)
+    shot("23-dividido")
+    left, right = app.history.text.get("1.0", "end"), app.game_history.text.get("1.0", "end")
+    assert "Estou indo 2" in left and "frota" not in left and "frota chegando 2" in right and "Estou indo" not in right
+    app.panes.sash_place(0, int(app.panes.winfo_width() * .35), 1); app._keep_line(); assert .33 < app.config["split_ratio"] < .37
+    root.geometry("1000x640"); shot("24-dividido-largo"); root.geometry("900x640")
+    print("linha", app.panes.sash_coord(0), app.panes.winfo_width(), app.config["split_ratio"], flush=True)
+    assert .33 < app.panes.sash_coord(0)[0] / app.panes.winfo_width() < .37
+    app.toggle_split(); assert app.history is app.game_history and "frota chegando 2" in app.history.text.get("1.0", "end")
+    app.set_game_place("junto"); root.update(); assert not app.game_overlay.win.winfo_ismapped()
+    app.running = False
     app.show_tab("Ajustes")
     from rike import app as app_module
     app.show_tab("Ajustes"); app.set("api_key", "CHAVE"); app.set("font_size", 25); app.set("language", "Russo")
@@ -123,7 +146,7 @@ def steps():
     c = app.config
     assert (c["font_size"], c["language"], c["ignored"], c["api_key"], c["wizard_done"]) == (17, "Turco", [], "CHAVE", True)
     assert app.reply_language == "Turco" and not app.people["Veli"].get()
-    assert c["chat_region"] is None and not c["game_chat"] and not c["chat_history_only"]
+    assert c["chat_region"] is None and not c["game_chat"] and not c["chat_history_only"] and c["game_place"] == "junto"
     app.show_tab("Ajustes")
     shot("18-redefinido")
     # modo leve: trocar pede outros modelos no próximo Iniciar

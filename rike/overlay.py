@@ -12,8 +12,11 @@ PAD = 14
 
 
 class Overlay:
-    def __init__(self, root, config):
-        self.config = config
+    def __init__(self, root, config, prefix: str = "overlay", sample: str = "Rike"):
+        """`prefix`: de quais ajustes vêm a posição e a largura (há uma legenda para a voz e outra para o jogo)."""
+        self.config, self.sample = config, sample
+        self.key_x, self.key_bottom, self.key_width = f"{prefix}_x", f"{prefix}_bottom", f"{prefix}_width"
+        self.start = 0.22 if prefix == "game_overlay" else None  # altura inicial na tela
         self.captions: dict = {}  # número -> (nome, cor, texto)
         self.moving = False
         self.hidden = False
@@ -51,12 +54,13 @@ class Overlay:
 
     # posição guardada pela borda de baixo: a caixa cresce para cima
     def _place(self, height: int) -> None:
-        width = self.config["overlay_width"]
-        x, bottom = self.config["overlay_x"], self.config["overlay_bottom"]
+        width = self.config[self.key_width]
+        x, bottom = self.config[self.key_x], self.config[self.key_bottom]
         if x is None:
             x = (self.win.winfo_screenwidth() - width) // 2
         if bottom is None:
-            bottom = self.win.winfo_screenheight() - 120
+            screen = self.win.winfo_screenheight()
+            bottom = int(screen * self.start) if self.start else screen - 120
         self.x, self.bottom = x, bottom
         for window in (self.back, self.win):
             window.geometry(f"{width}x{height}+{x}+{bottom - height}")
@@ -77,10 +81,25 @@ class Overlay:
             self.until = time.monotonic() + max(6, self.config["fade_seconds"])
             self.draw()
 
+    def clear(self) -> None:
+        """Some da tela e esquece as frases."""
+        self.captions.clear()
+        self.moving = False
+        self.until = 0.0
+        self.draw()
+
+    def covers(self, region) -> bool:
+        """A legenda está em cima desta área da tela?"""
+        if not region or not hasattr(self, "x"):
+            return False
+        x, y, w, h = region
+        return (self.x < x + w and self.x + self.config[self.key_width] > x
+                and self.bottom - 60 < y + h and self.bottom > y)
+
     def preview(self) -> None:
         """Mostra a legenda por alguns segundos para conferir a aparência."""
         if not self.captions:
-            self.captions[-1] = (tr("Exemplo"), "#5ec8ff", tr("Assim vai ficar a legenda."))
+            self.captions[-1] = (tr("Exemplo") if self.start is None else tr(self.sample), "#5ec8ff", tr("Assim vai ficar a legenda."))
         self.repeat()
 
     def toggle_hidden(self) -> None:
@@ -103,8 +122,8 @@ class Overlay:
         bold = tkfont.Font(family="Segoe UI", size=size, weight="bold")
         items = list(self.captions.values())
         if self.moving:  # o aviso indica o modo, sem borda
-            items = [("Rike", "#5ec8ff", tr("Arraste para mover. Use a roda do mouse para a largura."))]
-        rows = layout(items, self.config["overlay_width"] - 2 * PAD, normal.measure, bold.measure)
+            items = [(tr(self.sample), "#5ec8ff", tr("Arraste para mover. Use a roda do mouse para a largura."))]
+        rows = layout(items, self.config[self.key_width] - 2 * PAD, normal.measure, bold.measure)
         line = normal.metrics("linespace")
         self.canvas.delete("all")
         background = self.config["background"]
@@ -163,14 +182,14 @@ class Overlay:
 
     def _drag(self, event) -> None:
         if self.moving:
-            self.config["overlay_x"] = event.x_root - self._offset[0]
-            self.config["overlay_bottom"] = event.y_root - self._offset[1]
+            self.config[self.key_x] = event.x_root - self._offset[0]
+            self.config[self.key_bottom] = event.y_root - self._offset[1]
             self.draw()
 
     def _resize(self, event) -> None:
         if self.moving:
             step = 40 if event.delta > 0 else -40
-            self.config["overlay_width"] = max(360, min(1600, self.config["overlay_width"] + step))
+            self.config[self.key_width] = max(320, min(1600, self.config[self.key_width] + step))
             self.draw()
 
     def _tick(self) -> None:

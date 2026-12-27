@@ -25,7 +25,10 @@ DEFAULTS = {
     "overlay_x": None, "overlay_bottom": None, "overlay_width": 760, "ignored": [], "colors": {}, "above_all": True, "speed": "Equilibrada", "background": "#0c0d10", "transparency": 12, "background_transparency": 0,
     "ui_language": "pt", "chat": True, "popup": True, "tray": False, "wizard_done": False,
     "game_chat": False, "chat_region": None,
-    "chat_history_only": False, "game_history_only": False,
+    "chat_history_only": False,
+    "game_place": "junto",  # legenda do chat do jogo: junto, separado ou historico
+    "game_overlay_x": None, "game_overlay_bottom": None, "game_overlay_width": 560,
+    "split_live": False, "split_ratio": 0.5,
     "light_mode": False, "people_languages": {},  # nome no TeamSpeak -> idioma, só de quem não usa o padrão
 }
 
@@ -41,6 +44,8 @@ class Config(dict):
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
             self.update({k: v for k, v in saved.items() if k in DEFAULTS})
+            if saved.get("game_history_only") and "game_place" not in saved:  # opção da 2.1 à 3.1
+                self["game_place"] = "historico"
         except (OSError, ValueError, AttributeError):
             pass
 
