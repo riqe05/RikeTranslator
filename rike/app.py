@@ -158,7 +158,7 @@ class App:
         row.pack(fill="x", padx=(10, 12), pady=(2, 0))
         theme.menu(row, list(LANGUAGES), self.reply_language, self.set_reply_language, width=122,
                    height=40, color=theme.SELECTED).pack(side="right", padx=(10, 0))
-        self.reply = theme.entry(row, height=40, border_width=0, placeholder_text=tr("Escreva aqui…"))
+        self.reply = theme.entry(row, height=40, border_width=0, fg_color=theme.BG, placeholder_text=tr("Escreva aqui…"))
         self.reply.configure(font=theme.font(15))
         self.reply.pack(side="left", fill="x", expand=True)
         self.reply.bind("<Return>", lambda _e: self.send_reply())

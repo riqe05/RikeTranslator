@@ -24,6 +24,7 @@ with wave.open(f"{folder}/fala.wav") as f:
 def timed(fn):
     fn(); t = time.time(); out = fn(); return out, round(time.time() - t, 2)
 (text, language), listening = timed(lambda: recognizer.transcribe(pcm, "en"))
+print("MODELO", pathlib.Path(offline.path).name)
 print(f"MODELO {mode}: memória {memory} MB, ouvir {listening}s, núcleos {light_threads()}/{os.cpu_count()}: {text}")
 assert "ships" in text.lower() and "island" in text.lower()
 for source, sentence in (("eng_Latn", text), ("tur_Latn", "Sağ taraftan gidelim, adada yardıma ihtiyacımız var."),
