@@ -1,5 +1,6 @@
 """Abre a janela de verdade, passa por todas as telas e salva imagens em shots/."""
 import os, sys, tempfile, pathlib, subprocess, time
+import faulthandler; faulthandler.dump_traceback_later(120, exit=True)  # se travar, mostra onde
 os.environ["RIKE_DIR"] = tempfile.mkdtemp()
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -44,7 +45,7 @@ def steps():
     app.running = False
     app.on_key("reply"); shot("5-caixinha"); app.popup.close()
     class Fake:
-        def translate(self, text, a, b, engine): return f"{a}>{b}:{text}"
+        def translate(self, text, a, b, engine, final=True): return f"{a}>{b}:{text}"
     app.translator = Fake(); app.show_tab("Histórico")
     app.reply.insert(0, "vou pelo meio"); app.send_reply()
     for _ in range(20): root.update(); time.sleep(.05)
@@ -58,6 +59,42 @@ def steps():
         app.wizard.forward(); shot(f"{n}-assistente-{n - 6}")
     app.wizard.caption_arrived(); app.wizard.forward()
     assert app.config["wizard_done"] and app.wizard is None
+    from rike import theme
+    picked = []; menu = theme.menu(root, ["Turco", "Russo"], "Turco", picked.append)
+    menu._dropdown_callback("Russo"); assert not picked and menu.get() == "Turco"  # sem clique, ignora
+    menu.opened = True; menu._dropdown_callback("Russo"); assert picked == ["Russo"]; menu.destroy()
+    app.translator = Fake(); app.show_tab("Histórico")
+    app.reply.focus_force(); app.reply.insert(0, "precisamos de ajuda na ilha"); app.live.refresh()
+    app.on_key("reply"); app.popup.entry.insert(0, "precisamos de ajuda na ilha"); app.popup.live.refresh()
+    for _ in range(30): root.update(); time.sleep(.05)
+    assert app.live.cached("precisamos de ajuda na ilha") == "pt>tr:precisamos de ajuda na ilha"
+    assert app.popup.live.box.winfo_ismapped()
+    shot("15-ao-vivo"); app.popup.close()
+    app.send_reply(); assert root.clipboard_get() == "pt>tr:precisamos de ajuda na ilha"
+    assert not app.live.box.winfo_ismapped()
+    app.reply.insert(0, "rapido"); app.live.refresh(); app.send_reply()  # Enter antes de a prévia aparecer
+    for _ in range(30): root.update(); time.sleep(.05)
+    assert root.clipboard_get() == "pt>tr:rapido" and not app.live.box.winfo_ismapped()
+    import gc, threading
+    from tkinter import font as tkfont
+    assert not gc.isenabled()
+    for _ in range(300):  # travava quando a limpeza caia dentro da thread
+        loop = [tkfont.Font(root, size=9)]; loop.append(loop)
+        threading.Thread(target=lambda: [[] for _ in range(3000)], daemon=True).start()
+    root.update()
+    app.select_area()
+    for _ in range(20): root.update(); time.sleep(.05)
+    assert app.selector
+    shot("16-marcar"); app.selector.finish([10, 20, 400, 300])
+    for _ in range(5): root.update(); time.sleep(.05)
+    assert app.config["chat_region"] == [10, 20, 400, 300] and app.config["game_chat"]
+    from rike.pipeline import Pipeline
+    pipe = Pipeline(app.config, app.speakers, app.dictionary, None, Fake(), None, None)
+    app.running = True
+    for who, msg in (("[SAS] Barba Roja", "vamos a la isla con la flota"), ("[SAS] Mehmet", "yardım")):
+        app.show_caption(app.session, pipe.process_game(who, msg))
+    shot("17-chat-do-jogo"); app.running = False
+    app.show_tab("Ajustes")
     from rike import app as app_module
     app.show_tab("Ajustes"); app.set("api_key", "CHAVE"); app.set("font_size", 25); app.set("language", "Russo")
     app.people["Veli"].set(True); app._save_ignored()
@@ -70,7 +107,8 @@ def steps():
     c = app.config
     assert (c["font_size"], c["language"], c["ignored"], c["api_key"], c["wizard_done"]) == (17, "Turco", [], "CHAVE", True)
     assert app.reply_language == "Turco" and not app.people["Veli"].get()
-    [w for w in app.pages.winfo_children()[0].winfo_children() if w.winfo_class() == "Canvas"][0].yview_moveto(1); shot("15-redefinido")
+    assert c["chat_region"] is None and not c["game_chat"]
+    [w for w in app.pages.winfo_children()[0].winfo_children() if w.winfo_class() == "Canvas"][0].yview_moveto(1); shot("18-redefinido")
     app.set_ui_language("en")
     for _ in range(10): root.update(); time.sleep(.05)
     shot("12-english"); app.show_tab("Ajustes"); shot("13-english-settings")

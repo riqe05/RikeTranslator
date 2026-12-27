@@ -10,6 +10,11 @@ Vindo da 1.1 ou mais nova
 Não precisa reinstalar. Abra "RikeTranslator.bat"; na primeira vez ele instala
 os componentes novos (precisa de internet).
 
+Chat do jogo (SeaBattles)
+Ajustes > Chat do jogo > "Marcar área do chat" e arraste em volta das mensagens.
+Depois é só Iniciar. O chat precisa ficar aberto e a legenda fora dessa área.
+Lê inglês, espanhol e turco, sem enviar imagens para a internet.
+
 Atalhos: Ctrl+Alt+S iniciar/parar, Ctrl+Alt+R o que ele disse?,
          Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda,
          Ctrl+Alt+T responder (caixinha por cima do jogo).
@@ -21,7 +26,8 @@ Erro? Ajustes > Copiar registro de erro. Se o app nem abrir, mande o arquivo
 rike.log (ou instalacao.log) dessa pasta.
 
 Ao abrir, o app consulta o GitHub para avisar se há versão nova.
-Na opção Google, o texto reconhecido e o do chat são enviados ao Google.
+Na opção Google, o texto reconhecido, o dos chats e o que você digita na
+resposta são enviados ao Google.
 Modelos: Whisper (MIT) e NLLB-200 (CC BY-NC 4.0, uso não comercial).
 
 VERSÕES

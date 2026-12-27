@@ -8,6 +8,7 @@ import customtkinter as ctk
 from . import theme
 from .config import LANGUAGES
 from .i18n import tr
+from .preview import LivePreview
 
 
 class ReplyPopup:
@@ -36,6 +37,7 @@ class ReplyPopup:
         self.entry.pack(padx=14)
         self.note = theme.label(box, tr("Enter copia · Esc fecha"), 12, theme.MUTED)
         self.note.pack(fill="x", padx=16, pady=(4, 10))
+        self.live = LivePreview(self.app, self.entry, box, self.note, fill="x", padx=14, pady=(6, 0))
         self.entry.bind("<Return>", lambda _e: self.send())
         win.bind("<Escape>", lambda _e: self.close())
         win.update_idletasks()
@@ -69,7 +71,11 @@ class ReplyPopup:
             if self.win is window:
                 self.note.configure(text=tr("Não consegui traduzir a resposta: {e}", e=error), text_color=theme.RED)
 
-        self.app.translate_reply(text, done, failed)
+        ready = self.live.cached(text)
+        if ready is not None:
+            self.app._copy(ready, done)
+        else:
+            self.app.translate_reply(text, done, failed)
 
     def close(self) -> None:
         if self.win is None:

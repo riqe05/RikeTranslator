@@ -1,5 +1,6 @@
 """Janela principal do RikeTranslator."""
 import ctypes
+import gc
 import os
 import queue
 import sys
@@ -14,15 +15,19 @@ import customtkinter as ctk
 from . import __version__, i18n, logs, theme, update
 from .audio import Capture, Segmenter
 from .config import AUTO, HOME, LANGUAGES, Config, Dictionary, save_history
+from .gamechat import GameChat
 from .i18n import tr
 from .overlay import Overlay
 from .popup import ReplyPopup
+from .preview import LivePreview
+from .selector import Selector
 from .ts3 import Speakers, TS3Query
 from .wizard import Wizard
 
 ENGINES = {"offline": "No meu PC", "google": "Google (reserva no PC)"}
 TABS = ("Histórico", "Pessoas", "Ajustes")
 DEFAULT_BACKGROUND = "#0c0d10"
+GAME_COLOR = "#f2c14e"
 
 
 class App:
@@ -36,11 +41,12 @@ class App:
         self.after_load: list = []
         self.status_text, self.names_text = tr("Pronto."), ""
         self.people: dict = {}
-        self.entries: list = []  # (hora, nome, texto, veio do chat)
+        self.entries: list = []  # (hora, nome, texto, ícone: "" voz, ✉ TeamSpeak, ⚓ jogo)
         self.session = self.chats = 0
         self.tab = TABS[0]
         self.reply_language = self.config["language"] if self.config["language"] in LANGUAGES else "Turco"
         self.tray = self.wizard = self.hotkeys = None
+        self.game = self.selector = None
         self.update_found = None
         self.main = None
         self.key = tk.StringVar(value=self.config["api_key"])
@@ -54,6 +60,8 @@ class App:
         self._build()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.apply_tray()
+        gc.disable()
+        self._clean_memory()
         self._drain()
 
     # ---------- visual ----------
@@ -125,6 +133,8 @@ class App:
         self.reply.bind("<Return>", lambda _e: self.send_reply())
         self.notice = theme.label(reply, "", 13, theme.GREEN, wraplength=580, height=20)
         self.notice.pack(fill="x", pady=(4, 0))
+        self.live = LivePreview(self, self.reply, reply, self.notice, fill="x", pady=(6, 0))
+        self.reply.bind("<Key>", lambda e: e.keysym != "Return" and self.notice.configure(text=""), add="+")
 
         self.pages = ctk.CTkFrame(main, fg_color=theme.CARD, corner_radius=14)
         self.pages.pack(fill="both", expand=True, pady=(8, 0))
@@ -148,11 +158,11 @@ class App:
             self._write(*entry)
         self.history.configure(state="disabled")
 
-    def _write(self, when: str, name: str, text: str, chat: bool) -> None:
+    def _write(self, when: str, name: str, text: str, icon: str) -> None:
         if name:
-            color = self.config.color_for(name.split(" + ")[0])
+            color = GAME_COLOR if icon == "⚓" else self.config.color_for(name.split(" + ")[0])
             self.history.tag_config(f"c{color}", foreground=color)
-            self.history.insert("end", ("✉ " if chat else "") + name, f"c{color}")
+            self.history.insert("end", f"{icon} {name}".strip(), f"c{color}")
         self.history.insert("end", f"  {when}\n", "time")
         self.history.insert("end", text + "\n\n")
         self.history.see("end")
@@ -250,6 +260,12 @@ class App:
                 ("Dicionário", lambda: self.open(self.dictionary.path)),
                 ("Pasta do histórico", lambda: self.open(HOME / "historico")))
 
+        section("Chat do jogo")
+        toggle("Traduzir o chat do jogo (lê a área marcada na tela)", "game_chat", self.apply_game_chat)
+        buttons(("Marcar área do chat", self.select_area))
+        theme.label(box, tr("Deixe o chat aberto e a legenda fora dessa área."), 11, theme.MUTED,
+                    wraplength=520).pack(fill="x")
+
         section("Ajuda")
         buttons(("Abrir assistente", self.open_wizard), ("Copiar registro de erro", self.copy_log))
         buttons(("Redefinir", self.reset_settings))
@@ -325,6 +341,9 @@ class App:
 
     def set_reply_language(self, name: str) -> None:
         self.reply_language = name
+        self.live.refresh()
+        if self.popup.win is not None:
+            self.popup.live.refresh()
 
     def set_ui_language(self, code: str) -> None:
         if code == i18n.language:
@@ -418,6 +437,12 @@ class App:
     def post(self, fn, *args) -> None:
         """Único jeito de outra thread mexer na janela."""
         self.inbox.put((fn, args))
+
+    def _clean_memory(self, turn: int = 1) -> None:
+        """A limpeza automática pode cair em outra thread e apagar uma fonte da janela dali:
+        a thread espera a janela, a janela espera a thread, e o app congela. Aqui ela roda só na janela."""
+        gc.collect(2 if turn % 30 == 0 else 1)
+        self.root.after(2000, self._clean_memory, turn + 1)
 
     def _drain(self) -> None:
         while not self.inbox.empty():
@@ -518,6 +543,7 @@ class App:
         for thread in (self.pipeline, self.ts3, self.capture):
             thread.start()
         self.start_button.configure(text=tr("Parar"))
+        self.apply_game_chat(False)
         if not self.recognizer.gpu:
             self.set_names(tr("Aviso: placa NVIDIA não encontrada, vai ficar lento."))
 
@@ -526,8 +552,63 @@ class App:
         if session == self.session and self.running and self.config["chat"] and name not in self.config["ignored"]:
             self.pipeline.push_chat(name, text)
 
+    # ---------- chat do jogo ----------
+    def apply_game_chat(self, ask: bool = True) -> None:
+        """Liga ou desliga a leitura conforme os Ajustes; sem área marcada, pede uma."""
+        self._stop_game_chat()
+        if not self.config["game_chat"]:
+            return
+        if not self.config["chat_region"]:
+            if ask:
+                self.select_area()
+            return
+        if not self.running:
+            return
+        session, pipeline = self.session, self.pipeline
+
+        def message(name, text):
+            if session == self.session and self.running:
+                pipeline.push_game(name, text)
+
+        def failed(error):
+            self.post(self.set_names, tr("Não consegui ler o chat do jogo: {e}", e=error))
+            self.post(self.show_error)
+
+        self.game = GameChat(lambda: self.config["chat_region"], message, failed)
+        self.game.start()
+
+    def _stop_game_chat(self) -> None:
+        if self.game:
+            self.game.stop()
+            self.game = None
+
+    def select_area(self) -> None:
+        if self.selector:
+            return
+        self.root.iconify()  # sai da frente do jogo
+
+        def open_selector():
+            self.selector = Selector(self.root, self._area_selected)
+
+        self.root.after(400, open_selector)
+
+    def _area_selected(self, region) -> None:
+        self.selector = None
+        self.root.deiconify()
+        if region:
+            self.set("chat_region", region)
+            self.set("game_chat", True)
+        elif not self.config["chat_region"]:
+            self.set("game_chat", False)
+        self.apply_game_chat(False)
+        if self.tab == "Ajustes":
+            self.show_tab("Ajustes")
+        if region:
+            self.notice.configure(text=tr("Área do chat marcada."), text_color=theme.GREEN)
+
     def stop(self) -> None:
         self.running = self.listening = False
+        self._stop_game_chat()
         for thread in (self.capture, self.ts3, self.pipeline):
             thread.stop()
         self.speakers.clear()
@@ -545,13 +626,14 @@ class App:
                 shown = shown[:160].rstrip() + "…"
         else:
             key, shown = session * 100000 + caption.number, caption.text
-        self.overlay.show(key, caption.name, shown, caption.chat)
+        icon = "⚓" if caption.game else "✉" if caption.chat else ""
+        self.overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None)
         if not caption.final:
             return
         if not caption.chat:
             self.set_status(tr("Ouvindo o TeamSpeak. Atraso: {delay} s", delay=f"{caption.delay:.1f}"))
-        save_history(("✉ " if caption.chat else "") + caption.name, caption.text)
-        entry = (time.strftime("%H:%M"), caption.name, caption.text, caption.chat)
+        save_history(f"{icon} {caption.name}".strip(), caption.text)
+        entry = (time.strftime("%H:%M"), caption.name, caption.text, icon)
         self.entries.append(entry)
         if self.history is not None:
             self.history.configure(state="normal")
@@ -564,12 +646,16 @@ class App:
         if self.translator is None:
             self.load_models(lambda: self.translate_reply(text, done, failed))
             return
-        source, target = i18n.language, LANGUAGES[self.reply_language][0]
+        self.run_translation(text, LANGUAGES[self.reply_language][0],
+                             lambda out: self._copy(out, done), failed)
+
+    def run_translation(self, text: str, target: str, done, failed) -> None:
+        """Traduz a resposta noutra thread; `done` e `failed` voltam para a janela."""
+        source = i18n.language
 
         def work():
             try:
-                out = self.translator.translate(text, source, target, self.config["engine"])
-                self.post(self._copy, out, done)
+                self.post(done, self.translator.translate(text, source, target, self.config["engine"]))
             except Exception as e:
                 print(f"[resposta] {type(e).__name__}: {e}")
                 self.post(failed, e)
@@ -590,11 +676,16 @@ class App:
         def done(out):
             self.notice.configure(text=f"{tr('Copiado! Cole no chat com Ctrl+V')}  ({out})", text_color=theme.GREEN)
             self.reply.delete(0, "end")
+            self.live.hide()
 
         def failed(error):
             self.notice.configure(text=tr("Não consegui traduzir a resposta: {e}", e=error), text_color=theme.RED)
 
-        self.translate_reply(text, done, failed)
+        ready = self.live.cached(text)
+        if ready is not None:
+            self._copy(ready, done)
+        else:
+            self.translate_reply(text, done, failed)
 
     def on_close(self) -> None:
         if self.config["tray"] and self.tray is not None:

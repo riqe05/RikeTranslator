@@ -17,6 +17,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python tests/test_logic.py
+      - run: python tests/test_gamechat.py
       - run: python tests/test_ui.py
       - run: python tests/sheet.py
         if: always()
@@ -35,7 +36,7 @@ jobs:
         run: |
           $venv = "$env:USERPROFILE\.rike-translator\venv"
           python -m venv $venv
-          Get-Content requirements.txt | Where-Object { $_ -notmatch "customtkinter|pystray|pillow" } | Set-Content "$env:RUNNER_TEMP\antigo.txt"
+          Get-Content requirements.txt | Where-Object { $_ -notmatch "customtkinter|pystray|pillow|rapidocr|py3langid" } | Set-Content "$env:RUNNER_TEMP\antigo.txt"
           & "$venv\Scripts\python.exe" -m pip install -q -r "$env:RUNNER_TEMP\antigo.txt"
           cmd /c "RikeTranslator.bat < nul"
           if ($LASTEXITCODE -ne 0) { exit 1 }

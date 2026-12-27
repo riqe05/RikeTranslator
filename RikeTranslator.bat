@@ -6,7 +6,7 @@ if not exist "%VENV%\Scripts\pythonw.exe" (
   pause
   exit /b 1
 )
-"%VENV%\Scripts\python.exe" -c "import customtkinter, pystray, PIL" >nul 2>nul
+"%VENV%\Scripts\python.exe" -c "import customtkinter, pystray, PIL, rapidocr, onnxruntime, py3langid" >nul 2>nul
 if errorlevel 1 (
   echo Instalando os componentes novos desta versao. So na primeira vez...
   "%VENV%\Scripts\python.exe" -m pip install --timeout 60 --retries 10 --log "%USERPROFILE%\.rike-translator\instalacao.log" -r requirements.txt || goto :erro

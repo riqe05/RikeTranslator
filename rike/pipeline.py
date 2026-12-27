@@ -3,7 +3,9 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
+from . import gamechat, pirata
 from .config import AUTO, LANGUAGES
 from .i18n import tr
 
@@ -16,6 +18,7 @@ class Caption:
     final: bool
     delay: float
     chat: bool = False
+    game: bool = False  # veio do chat do jogo
 
 
 class Pipeline(threading.Thread):
@@ -27,6 +30,8 @@ class Pipeline(threading.Thread):
         self.cv = threading.Condition()
         self.finals: deque = deque(maxlen=4)
         self.chats: deque = deque(maxlen=8)
+        self.games: deque = deque(maxlen=6)
+        self.shown: deque = deque(maxlen=6)  # últimas traduções do jogo
         self.preview = None
         self.last_language = "tr"
         self.halted = False
@@ -45,6 +50,11 @@ class Pipeline(threading.Thread):
             self.chats.append((name, text[:600]))
             self.cv.notify()
 
+    def push_game(self, name: str, text: str) -> None:
+        with self.cv:
+            self.games.append((name, text[:600]))
+            self.cv.notify()
+
     def stop(self) -> None:
         with self.cv:
             self.halted = True
@@ -53,18 +63,26 @@ class Pipeline(threading.Thread):
     def run(self) -> None:
         while True:
             with self.cv:
-                self.cv.wait_for(lambda: self.halted or self.finals or self.chats or self.preview)
+                self.cv.wait_for(lambda: self.halted or self.finals or self.chats or self.games or self.preview)
                 if self.halted:
                     return
-                chat = segment = None
+                chat = game = segment = None
                 if self.finals:
                     segment = self.finals.popleft()
                 elif self.chats:
                     chat = self.chats.popleft()
+                elif self.games:
+                    game = self.games.popleft()
                 else:
                     segment, self.preview = self.preview, None
             try:
-                if caption := (self.process_chat(*chat) if chat else self.process(segment)):
+                if chat:
+                    caption = self.process_chat(*chat)
+                elif game:
+                    caption = self.process_game(*game)
+                else:
+                    caption = self.process(segment)
+                if caption:
                     if not self.halted:
                         self.on_caption(caption)
             except Exception as e:
@@ -79,6 +97,22 @@ class Pipeline(threading.Thread):
         source = self.last_language if chosen == AUTO else LANGUAGES[chosen][0]
         out = self.dictionary.apply(self.translator.translate(text, source, self.target(), self.config["engine"], True))
         return Caption(0, name, out, True, 0.0, True) if out else None
+
+    def process_game(self, name: str, text: str):
+        """Cada mensagem do jogo pode estar num idioma diferente."""
+        # a própria legenda em cima do chat seria lida de volta
+        if any(len(old) > 8 and SequenceMatcher(None, old.lower(), text.lower()).ratio() > 0.8 for old in self.shown):
+            return None
+        source = pirata.known(text) or gamechat.detect(text)
+        target = self.target()
+        if source == target:
+            return None
+        out = pirata.phrase(text, source) if target == "pt" else None
+        if out is None:
+            out = self.translator.translate(pirata.expand(text, source), source, target, self.config["engine"], True)
+        out = self.dictionary.apply(out)
+        self.shown.append(out)
+        return Caption(0, name, out, True, 0.0, True, True) if out else None
 
     def process(self, segment):
         chosen = self.config["language"]

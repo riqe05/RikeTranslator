@@ -49,6 +49,15 @@ EN = {
     "Legenda sempre acima de tudo, inclusive da barra de tarefas": "Keep captions above everything, taskbar included",
     "Mover legenda": "Move captions", "Dicionário": "Dictionary", "Pasta do histórico": "History folder",
     "Abrir assistente": "Open setup assistant", "Copiar registro de erro": "Copy error log",
+    "Chat do jogo": "Game chat", "Marcar área do chat": "Select chat area", "Área do chat marcada.": "Chat area saved.",
+    "Traduzir o chat do jogo (lê a área marcada na tela)": "Translate game chat (reads the selected screen area)",
+    "Deixe o chat aberto e a legenda fora dessa área.": "Keep the chat open and the captions outside that area.",
+    "Não consegui ler o chat do jogo: {e}": "Could not read the game chat: {e}",
+    "Arraste em volta das mensagens do chat do jogo. Esc cancela.": "Drag around the game chat messages. Esc cancels.",
+    "Enter para copiar": "Press Enter to copy", "Não consegui mostrar a prévia.": "Could not show the preview.",
+    "{language} · traduzindo enquanto você digita": "{language} · translating as you type",
+    "A prévia aparece depois que os modelos carregarem (aperte Iniciar).":
+        "The preview shows up once the models are loaded (press Start).",
     "Redefinir": "Reset", "Ajustes redefinidos.": "Settings reset.",
     "Voltar todos os ajustes ao padrão?\n\nA chave, o idioma do app, o histórico e o dicionário são mantidos.":
         "Restore all settings to default?\n\nThe key, app language, history and dictionary are kept.",

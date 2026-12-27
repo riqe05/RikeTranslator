@@ -7,3 +7,6 @@ tokenizers
 customtkinter>=5.2,<7
 pystray>=0.19
 pillow>=10
+rapidocr>=3.10,<4
+onnxruntime>=1.19
+py3langid>=0.3

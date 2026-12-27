@@ -61,10 +61,10 @@ class Overlay:
         for window in (self.back, self.win):
             window.geometry(f"{width}x{height}+{x}+{bottom - height}")
 
-    def show(self, number: int, name: str, text: str, chat: bool = False) -> None:
+    def show(self, number: int, name: str, text: str, icon: str = "", color: str = None) -> None:
         self.captions.pop(-1, None)  # tira o exemplo
-        color = self.config.color_for(name.split(" + ")[0])
-        self.captions[number] = (f"✉ {name}" if chat else name, color, text)
+        color = color or self.config.color_for(name.split(" + ")[0])
+        self.captions[number] = (f"{icon} {name}".strip(), color, text)
         for old in list(self.captions)[:-3]:  # na ordem em que chegaram
             del self.captions[old]
         self.until = time.monotonic() + self.config["fade_seconds"]
