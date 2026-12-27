@@ -37,7 +37,11 @@ def steps():
     app.show_caption(0, Caption(2, "Veli", "Espera, estou sem munição.", True, .5))
     app.show_caption(0, Caption(0, "Mehmet", "Mensagem do chat: vou na frente.", True, 0, True))
     shot("1-historico"); o = app.overlay; print("legenda", o.win.winfo_height(), o.win.winfo_reqheight(), o.back.winfo_height(), o.canvas.bbox("all"))
+    app.add_person("Um apelido bem comprido de TeamSpeak ~ [TR] ~ Kaptan"); app.set_person_language("Veli", "Espanhol")
     app.show_tab("Pessoas"); shot("2-pessoas")
+    assert app.config["people_languages"] == {"Veli": "Espanhol"}
+    app.set_person_language("Mehmet", "Russo"); app.set_person_language("Mehmet", "Padrão")
+    assert app.config["people_languages"] == {"Veli": "Espanhol"}
     app.show_tab("Ajustes"); shot("3-ajustes")
     app.set_look("background_transparency", 50); app.set_background("#203040")
     app.show_update("2.1", "https://github.com/riqe05/RikeTranslator/releases"); app.show_error(); shot("4-avisos")

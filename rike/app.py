@@ -14,7 +14,7 @@ import customtkinter as ctk
 
 from . import __version__, i18n, logs, theme, update
 from .audio import Capture, Segmenter
-from .config import AUTO, HOME, LANGUAGES, Config, Dictionary, save_history
+from .config import AUTO, DEFAULT, HOME, LANGUAGES, Config, Dictionary, save_history
 from .gamechat import GameChat
 from .i18n import tr
 from .overlay import Overlay
@@ -171,6 +171,7 @@ class App:
         self.people_frame = ctk.CTkScrollableFrame(self.pages, fg_color="transparent", height=80)
         self.people_frame.pack(fill="both", expand=True, padx=8, pady=8)
         theme.label(self.people_frame, tr("As pessoas aparecem aqui quando os nomes estiverem ligados.\n"
+                                          "Escolha o idioma de cada uma. Padrão é o de \"Ouvir em\".\n"
                                           "Marque quem você NÃO quer legendar."), 12, theme.MUTED).pack(
             fill="x", pady=(0, 8))
         for name in self.people:
@@ -179,8 +180,13 @@ class App:
     def _person_row(self, name: str) -> None:
         row = ctk.CTkFrame(self.people_frame, fg_color="transparent")
         row.pack(fill="x", pady=3)
-        theme.label(row, name, 14, self.config.color_for(name), bold=True).pack(side="left")
+        # os controles primeiro: um nome comprido não os empurra para fora
         theme.switch(row, tr("ignorar"), self.people[name], self._save_ignored).pack(side="right")
+        menu = theme.menu(row, [DEFAULT, AUTO, *LANGUAGES], self.config["people_languages"].get(name, DEFAULT),
+                          lambda language: self.set_person_language(name, language), width=130)
+        menu.configure(fg_color=theme.SELECTED, button_color=theme.SELECTED, button_hover_color=theme.BORDER)
+        menu.pack(side="right", padx=12)
+        theme.label(row, name, 14, self.config.color_for(name), bold=True).pack(side="left", fill="x", expand=True)
 
     def _settings_page(self) -> None:
         box = ctk.CTkScrollableFrame(self.pages, fg_color="transparent", height=80)
@@ -469,6 +475,12 @@ class App:
         self.people[name] = tk.BooleanVar(value=name in self.config["ignored"])
         if self.people_frame is not None:
             self._person_row(name)
+
+    def set_person_language(self, name: str, language: str) -> None:
+        chosen = {n: v for n, v in self.config["people_languages"].items() if n != name}
+        if language != DEFAULT:
+            chosen[name] = language
+        self.set("people_languages", chosen)
 
     def _save_ignored(self) -> None:
         unseen = [n for n in self.config["ignored"] if n not in self.people]

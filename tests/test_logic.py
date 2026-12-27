@@ -47,6 +47,22 @@ p.push_chat("Mehmet", "selam"); time.sleep(.3)
 c["ui_language"] = "en"; p.push_chat("Mehmet", "selam"); time.sleep(.3); p.stop(); p.join(2)
 assert [x.text for x in caps] == ["[tur_Latn>por_Latn]selam", "[tur_Latn>eng_Latn]selam"] and caps[0].chat, caps
 
+# idioma de cada pessoa
+from types import SimpleNamespace as NS
+c = Config(); c["ui_language"] = "pt"; c["people_languages"] = {"Ana": "Espanhol", "Ivan": "Automático"}; asked = []
+class Rec2:
+    def transcribe(self, pcm, lang): asked.append(lang); return "oi", lang or "ru"
+who = NS(name=""); who.between = lambda b, e: who.name
+p = Pipeline(c, who, d, Rec2(), Translator(Off()), None, print)
+seg = NS(pcm=None, begin=0, end=0, number=1, final=True); out = []
+for who.name in ("Ana", "Mehmet", "Ivan", "Ana + Mehmet", ""):
+    out.append(p.process(seg).text)
+assert asked == ["es", "tr", None, "es", "tr"], asked
+assert [o[1:4] for o in out] == ["spa", "tur", "rus", "spa", "tur"], out
+assert p.process_chat("Ivan", "x").text.startswith("[rus") and p.process_chat("Ana", "x").text.startswith("[spa")
+c["people_languages"] = {"Ana": "Klingon"}; assert c.language_of("Ana") == "Turco"  # arquivo mexido à mão
+c.reset(); assert c["people_languages"] == {}
+
 assert update.numbers("v2.0") == (2, 0, 0) and update.numbers("2.0.1") > update.numbers("2.0")
 rel = {"tag_name": "v2.1", "html_url": "https://github.com/riqe05/RikeTranslator/releases/tag/v2.1"}
 assert update.newer(rel, "2.0")[0] == "2.1" and update.newer(rel, "2.1") is None

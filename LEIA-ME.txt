@@ -10,6 +10,10 @@ Vindo da 1.1 ou mais nova
 Não precisa reinstalar. Abra "RikeTranslator.bat"; na primeira vez ele instala
 os componentes novos (precisa de internet).
 
+Idioma de cada pessoa
+Na aba Pessoas, escolha o idioma de quem fala outra língua no mesmo canal.
+"Padrão" usa o idioma de "Ouvir em".
+
 Chat do jogo (SeaBattles)
 Ajustes > Chat do jogo > "Marcar área do chat" e arraste em volta das mensagens.
 Depois é só Iniciar. O chat precisa ficar aberto e a legenda fora dessa área.
@@ -40,6 +44,6 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
-2.2 - chat do jogo: mensagens de moderadores e nicks citados na mensagem
+2.2 - idioma de cada pessoa; chat do jogo: mensagens de moderadores e nicks citados na mensagem
 2.1 - chats só no histórico, sem legenda (opcional)
 2.0 - visual novo; inglês; chat do TS; resposta por atalho; bandeja; assistente; status; registro de erro; aviso de versão

@@ -13,6 +13,10 @@ Coming from 1.1 or newer
 No reinstall needed. Open "RikeTranslator.bat"; the first time it installs the
 new components (internet required).
 
+Language per person
+In the People tab, pick the language of anyone speaking a different one.
+"Default" uses the main listening language.
+
 Game chat (SeaBattles)
 Settings > Game chat > "Select chat area" and drag around the messages.
 Then press Start. Keep the chat open and the captions outside that area.

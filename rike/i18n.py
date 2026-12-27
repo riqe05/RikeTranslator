@@ -32,8 +32,10 @@ EN = {
     "Copiado! Cole no chat com Ctrl+V": "Copied! Paste it in the chat with Ctrl+V",
     "Não consegui traduzir a resposta: {e}": "Could not translate the reply: {e}",
     "Traduzindo...": "Translating...",
-    "As pessoas aparecem aqui quando os nomes estiverem ligados.\nMarque quem você NÃO quer legendar.":
-        "People show up here when names are on.\nSelect who you do NOT want captioned.",
+    "As pessoas aparecem aqui quando os nomes estiverem ligados.\nEscolha o idioma de cada uma. "
+    "Padrão é o de \"Ouvir em\".\nMarque quem você NÃO quer legendar.":
+        "People show up here once names are on.\nPick each person's language. Default is the one in \"Listen in\"."
+        "\nMark who you do NOT want captions for.",
     "ignorar": "ignore",
     "Geral": "General", "Legenda": "Captions", "Ajuda": "Help",
     "Idioma do app": "App language",

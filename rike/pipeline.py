@@ -34,6 +34,7 @@ class Pipeline(threading.Thread):
         self.shown: deque = deque(maxlen=6)  # últimas traduções do jogo
         self.preview = None
         self.last_language = "tr"
+        self.heard: dict = {}  # último idioma ouvido de cada pessoa
         self.halted = False
 
     def push(self, segment) -> None:
@@ -93,8 +94,8 @@ class Pipeline(threading.Thread):
         return "en" if self.config["ui_language"] == "en" else "pt"
 
     def process_chat(self, name: str, text: str):
-        chosen = self.config["language"]
-        source = self.last_language if chosen == AUTO else LANGUAGES[chosen][0]
+        chosen = self.config.language_of(name)
+        source = self.heard.get(name, self.last_language) if chosen == AUTO else LANGUAGES[chosen][0]
         out = self.dictionary.apply(self.translator.translate(text, source, self.target(), self.config["engine"], True))
         return Caption(0, name, out, True, 0.0, True) if out else None
 
@@ -115,13 +116,13 @@ class Pipeline(threading.Thread):
         return Caption(0, name, out, True, 0.0, True, True) if out else None
 
     def process(self, segment):
-        chosen = self.config["language"]
+        name = self.speakers.between(segment.begin, segment.end)
+        chosen = self.config.language_of(name)
         language = None if chosen == AUTO else LANGUAGES[chosen][0]
         text, detected = self.recognizer.transcribe(segment.pcm, language)
         if not text:
             return None
-        name = self.speakers.between(segment.begin, segment.end)
-        self.last_language = language or detected
+        self.last_language = self.heard[name] = language or detected
         out = self.translator.translate(text, self.last_language, self.target(), self.config["engine"], segment.final)
         out = self.dictionary.apply(out)
         if not out:

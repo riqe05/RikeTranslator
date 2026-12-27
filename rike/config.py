@@ -16,6 +16,7 @@ LANGUAGES = {
 }
 PORTUGUESE = ("pt", "por_Latn")
 AUTO = "Automático"
+DEFAULT = "Padrão"  # na aba Pessoas: usa o idioma de "Ouvir em"
 BY_CODE = {code: (code, nllb) for code, nllb in [*LANGUAGES.values(), PORTUGUESE]}
 COLORS = ["#5ec8ff", "#ffb454", "#7ee787", "#ff7b9c", "#c8a2ff", "#f2e266", "#4fe0c4", "#ff8f6b"]
 
@@ -25,6 +26,7 @@ DEFAULTS = {
     "ui_language": "pt", "chat": True, "popup": True, "tray": False, "wizard_done": False,
     "game_chat": False, "chat_region": None,
     "chat_history_only": False, "game_history_only": False,
+    "people_languages": {},  # nome no TeamSpeak -> idioma, só de quem não usa o padrão
 }
 
 
@@ -54,6 +56,11 @@ class Config(dict):
             if key not in KEEP_ON_RESET:
                 self[key] = value
         self.save()
+
+    def language_of(self, name: str) -> str:
+        """Idioma escolhido para a pessoa (a primeira, se forem duas juntas) ou o geral."""
+        chosen = self["people_languages"].get(name) or self["people_languages"].get(name.split(" + ")[0])
+        return chosen if chosen in LANGUAGES or chosen == AUTO else self["language"]
 
     def color_for(self, name: str) -> str:
         if not name:
