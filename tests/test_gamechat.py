@@ -33,6 +33,9 @@ def chat(lines):
         if bar:  # número cinza, apelido amarelo e mensagem branca, como no jogo
             name, _colon, text = rest.rpartition(": ")
             parts = [(head + " | ", "#8a8a8a"), (name, "#d0a020"), (": " + text, "#d8d8d8")]
+        if bar and not head.isdigit():  # moderador: tudo colorido até o ":"
+            color = "#d03028" if head == "ADMIN" else "#2f6fd6"
+            parts = [(head + " | " + name, color), (": " + text, "#d8d8d8")]
         for part, color in parts:
             draw.text((x, y), part, font=font(), fill=color)
             x += draw.textlength(part, font=font())
@@ -60,6 +63,16 @@ assert len(fresh) == 1 and "filosu" in fresh[0][1], fresh
 tricky = gamechat.parse(reader.lines(chat(["452 | [SAS] N:ck <attack> x: vamos a la isla"])))
 print("apelido com dois pontos:", tricky)
 assert tricky[0][2] == "vamos a la isla", tricky
+staff = gamechat.parse(reader.lines(chat(["806 | [TR] Veli: adaya gelin yardım lazım",
+                                          "MOD | Capitan: this is the last warning",
+                                          "please respect the rules",
+                                          "ADMIN | Almirante: vamos a cerrar el chat",
+                                          "452 | [SAS] Bob: we need help"])))
+print("moderadores:", staff)
+assert [(m[0], m[1]) for m in staff] == [("806", "[TR] Veli"), ("", "MOD Capitan"), ("", "ADMIN Almirante"),
+                                         ("452", "[SAS] Bob")], staff
+assert staff[0][2].endswith("lazım") and staff[1][2] == "this is the last warning please respect the rules", staff
+assert staff[2][2] == "vamos a cerrar el chat", staff
 assert not gamechat.worth_translating("jajajjaja") and not gamechat.worth_translating(":v")
 
 class Fake:

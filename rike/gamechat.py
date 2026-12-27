@@ -7,6 +7,8 @@ from difflib import SequenceMatcher
 
 # "389 | [SAS] Nome: mensagem"  (o número e a barra podem faltar quando há a tag)
 HEADER = re.compile(r"^\s*(?:(\d{1,5})\s*[|¦Il!]?\s*(?=\[)|(\d{1,5})\s*[|¦]\s*|(?=\[[^\]]{1,8}\]))(.*)$")
+# "MOD | Nome: mensagem": moderadores não têm número
+STAFF = re.compile(r"^\s*([A-Z]{2,10})\s*[|¦]\s*([^:]{1,40}:.*)$")
 NOISE = re.compile(r"^(?:a*(?:ja|je|ji|ha|he|ah|ka|rs|kk)[jahekirs]*|x+d+|lo+l+|k{2,}|v|d|o_o)$", re.I)
 
 WORDS = {
@@ -64,13 +66,17 @@ def clean_name(name: str) -> str:
 
 def parse(lines: list) -> list:
     """Linhas -> (número, nome, mensagem). Linhas sem cabeçalho continuam a mensagem de cima."""
-    has_header = any(HEADER.match(line) for line in lines)
+    has_header = any(HEADER.match(line) or STAFF.match(line) for line in lines)
     out: list = []
     current = None
     for line in lines:
         line = line.strip()
-        header = HEADER.match(line)
-        if header:
+        header, staff = HEADER.match(line), STAFF.match(line)
+        if staff:
+            name, _colon, text = staff.group(2).partition(":")
+            current = ["", f"{staff.group(1)} {clean_name(name)}", text.strip()]
+            out.append(current)
+        elif header:
             number, rest = header.group(1) or header.group(2) or "", header.group(3)
             name, colon, text = rest.partition(":")
             current = [number, clean_name(name), text.strip()] if colon else None
@@ -135,29 +141,57 @@ class Reader:
                            for x, top, bottom, right, t in boxes])
 
     def _only_message(self, pixels, x, top, bottom, right, text: str) -> str:
-        """O apelido é amarelo e a mensagem é branca: a cor diz onde um acaba e a outra começa."""
-        header = HEADER.match(text)
-        if not header:
-            return text
+        """O apelido é colorido (amarelo; azul ou vermelho nos moderadores) e a mensagem é branca:
+        a cor diz onde um acaba e a outra começa."""
         x, top, bottom, right = max(0, int(x)), max(0, int(top)), int(bottom) + 1, int(right) + 1
         line = pixels[top:bottom, x:right].astype(int)
-        yellow = (line[:, :, 0] - line[:, :, 2] > 60) & (line[:, :, 0] > 110)
-        columns = yellow.any(axis=0).nonzero()[0]
-        if len(columns) < 10:  # outro esquema de cores: vale só o ":"
+        height = bottom - top
+        strong = line.max(axis=2)
+        colored = (strong - line.min(axis=2) > 60) & (strong > 110)
+        columns = [int(c) for c in colored.any(axis=0).nonzero()[0]]
+        # o apelido vai até o primeiro trecho branco comprido; nicks citados na mensagem ficam nela
+        name_columns = columns[:1]
+        for column in columns[1:]:
+            if column - name_columns[-1] > height * 2:
+                break
+            name_columns.append(column)
+        has_name = len(name_columns) >= 10
+
+        header, staff = HEADER.match(text), STAFF.match(text)
+        if not header and not staff:
+            if not has_name or ":" not in text:
+                return text
+            loose = re.match(r"^\s*(\d{1,5})\s+(\D.*)$", text)
+            if loose and name_columns[0] < height * 4:  # a barra depois do número não foi lida
+                text = f"{loose.group(1)} | {loose.group(2)}"
+            elif name_columns[0] < height * 0.5 and self._staff_color(line, colored, name_columns):
+                text = f"MOD | {re.sub(r'^[A-Z]{2,10}[ |¦]+', '', text)}"
+            else:
+                return text
+            header, staff = HEADER.match(text), STAFF.match(text)
+        if not has_name or not (header or staff):  # outro esquema de cores: vale só o ":"
             return text
-        start = x + int(columns[-1]) + 1
+        start = x + name_columns[-1] + 1
         if right - start < 12:
             return text
         found = self.ocr(pixels[top:bottom, start:right][:, :, ::-1].copy(), use_det=False, use_cls=False, use_rec=True)
         message = (found.txts or [""])[0]
         before, colon, after = message.partition(":")
-        message = after if colon and len(before) <= 4 else message
-        number, name = header.group(1) or header.group(2) or "", header.group(3)
-        name = name.partition(":")[0]
-        # sem ":" na leitura, a mensagem ficou grudada no apelido
-        if ":" not in header.group(3):
-            name = name[:max(3, len(name) - len(message.strip()))]
-        return f"{number} | {name}: {message.strip()}" if number else f"{name}: {message.strip()}"
+        message = (after if colon and len(before) <= 4 else message).strip()
+        if staff:
+            return f"{staff.group(1)} | {staff.group(2).partition(':')[0]}: {message}"
+        number, rest = header.group(1) or header.group(2) or "", header.group(3)
+        name = rest.partition(":")[0]
+        if ":" not in rest:  # sem ":" na leitura, a mensagem ficou grudada no apelido
+            name = name[:max(3, len(name) - len(message))]
+        return f"{number} | {name}: {message}" if number else f"{name}: {message}"
+
+    @staticmethod
+    def _staff_color(line, colored, columns) -> bool:
+        """Azul ou vermelho, e não o amarelo dos jogadores."""
+        part = line[:, columns[0]:columns[-1] + 1][colored[:, columns[0]:columns[-1] + 1]]
+        red, green, blue = part.mean(axis=0)
+        return blue > red + 40 or red > green * 2
 
 
 def grab(region):

@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 2.1
+﻿RIKETRANSLATOR 2.2
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -40,5 +40,6 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+2.2 - chat do jogo: mensagens de moderadores e nicks citados na mensagem
 2.1 - chats só no histórico, sem legenda (opcional)
 2.0 - visual novo; inglês; chat do TS; resposta por atalho; bandeja; assistente; status; registro de erro; aviso de versão
