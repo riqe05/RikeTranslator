@@ -1,19 +1,27 @@
-RIKE TRANSLATOR
+﻿RIKETRANSLATOR 2.0
 
-1. Extraia o zip e feche qualquer versão anterior do Rike.
+Primeira vez
+1. Extraia o zip e feche qualquer versão anterior.
 2. Rode INSTALAR.bat.
-3. No TeamSpeak 3: Ferramentas > Opções > Complementos > ClientQuery
-   (deixe ativado) > Configurações: copie a chave de API.
-4. Abra "Rike Translator.bat", cole a chave na aba Ajustes e clique em Iniciar.
-   Na primeira vez baixa alguns GB de modelos.
+3. Abra "RikeTranslator.bat". O assistente mostra como copiar a chave do
+   ClientQuery e testar a legenda. Na primeira vez baixa alguns GB de modelos.
+
+Vindo da 1.1 ou mais nova
+Não precisa reinstalar. Abra "RikeTranslator.bat"; na primeira vez ele instala
+os componentes novos (precisa de internet).
 
 Atalhos: Ctrl+Alt+S iniciar/parar, Ctrl+Alt+R o que ele disse?,
-         Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda.
+         Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda,
+         Ctrl+Alt+T responder (caixinha por cima do jogo).
 No CS2 use "tela cheia em janela".
 No TeamSpeak desligue o pacote de sons.
 
 Arquivos (histórico, dicionário, log): %USERPROFILE%\.rike-translator
-Na opção Google, o texto reconhecido é enviado ao Google.
+Erro? Ajustes > Copiar registro de erro. Se o app nem abrir, mande o arquivo
+rike.log (ou instalacao.log) dessa pasta.
+
+Ao abrir, o app consulta o GitHub para avisar se há versão nova.
+Na opção Google, o texto reconhecido e o do chat são enviados ao Google.
 Modelos: Whisper (MIT) e NLLB-200 (CC BY-NC 4.0, uso não comercial).
 
 VERSÕES
@@ -25,3 +33,4 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+2.0 - visual novo; inglês; chat do TS; resposta por atalho; bandeja; assistente; status; registro de erro; aviso de versão

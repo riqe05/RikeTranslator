@@ -165,8 +165,8 @@ class Wizard:
         c = self._canvas(190)
         self._box(c, 30, 30, 452, 130, fill="#0b0c0f", outline=theme.BORDER)
         self._box(c, 54, 96, 404, 44, fill=theme.CARD)
-        c.create_text(70, 118, text="Mehmet:", anchor="w", fill=theme.ACCENT, font=("Segoe UI", 11, "bold"))
-        c.create_text(142, 118, text=tr("Assim vai ficar a legenda."), anchor="w", fill=theme.TEXT,
+        name = c.create_text(70, 118, text="Mehmet:", anchor="w", fill=theme.ACCENT, font=("Segoe UI", 11, "bold"))
+        c.create_text(c.bbox(name)[2] + 16, 118, text=tr("Assim vai ficar a legenda."), anchor="w", fill=theme.TEXT,
                       font=("Segoe UI", 11))
         row = ctk.CTkFrame(self.body, fg_color="transparent")
         row.pack(fill="x")

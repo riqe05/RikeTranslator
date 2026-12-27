@@ -30,6 +30,20 @@ jobs:
           if (Test-Path "$env:RIKE_DIR\rike.log") { Get-Content "$env:RIKE_DIR\rike.log"; if (Select-String -Path "$env:RIKE_DIR\rike.log" -Pattern "Traceback|Error" -Quiet) { Stop-Process $p; exit 1 } }
           Write-Host "APP ABERTO SEM ERROS"
           Stop-Process $p
+      - name: Atualizar de uma versão antiga pelo .bat
+        shell: pwsh
+        run: |
+          $venv = "$env:USERPROFILE\.rike-translator\venv"
+          python -m venv $venv
+          Get-Content requirements.txt | Where-Object { $_ -notmatch "customtkinter|pystray|pillow" } | Set-Content "$env:RUNNER_TEMP\antigo.txt"
+          & "$venv\Scripts\python.exe" -m pip install -q -r "$env:RUNNER_TEMP\antigo.txt"
+          cmd /c "RikeTranslator.bat < nul"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Sleep -Seconds 15
+          $p = Get-Process pythonw -ErrorAction SilentlyContinue
+          if (-not $p) { Write-Host "o app nao abriu"; exit 1 }
+          Write-Host "BAT OK"
+          $p | Stop-Process
       - uses: actions/upload-artifact@v4
         if: always()
         with:
