@@ -18,6 +18,8 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python tests/test_logic.py
       - run: python tests/test_ui.py
+      - run: python tests/sheet.py
+        if: always()
       - name: Abrir o app como o usuário abre
         shell: pwsh
         run: |

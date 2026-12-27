@@ -61,7 +61,7 @@ def steps():
     for _ in range(10): root.update(); time.sleep(.05)
     shot("10-english"); app.show_tab("Ajustes"); shot("11-english-settings")
     app.config["tray"] = True; app.apply_tray()
-    print("bandeja", "ok" if app.tray else "indisponivel")
+    print("bandeja", "ok" if app.tray else "indisponivel", flush=True)
     if sys.platform == "win32":
         assert app.tray
         app.set_listening(False); app.on_close(); root.update()
@@ -78,5 +78,5 @@ def run():
         import traceback; errors.append(traceback.format_exc()); root.destroy()
 
 root.after(600, run); root.mainloop()
-print("erros:", errors)
+print("erros:", errors, flush=True)
 os._exit(1 if errors else 0)
