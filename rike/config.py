@@ -1,0 +1,82 @@
+"""Configurações, idiomas, dicionário e histórico."""
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+HOME = Path(os.environ.get("RIKE_DIR", Path.home() / ".rike-translator"))
+HOME.mkdir(parents=True, exist_ok=True)
+
+# nome na tela -> (código do Whisper, código do NLLB)
+LANGUAGES = {
+    "Turco": ("tr", "tur_Latn"), "Inglês": ("en", "eng_Latn"), "Russo": ("ru", "rus_Cyrl"),
+    "Espanhol": ("es", "spa_Latn"), "Alemão": ("de", "deu_Latn"), "Polonês": ("pl", "pol_Latn"),
+    "Árabe": ("ar", "arb_Arab"), "Francês": ("fr", "fra_Latn"), "Italiano": ("it", "ita_Latn"),
+}
+PORTUGUESE = ("pt", "por_Latn")
+AUTO = "Automático"
+BY_CODE = {code: (code, nllb) for code, nllb in [*LANGUAGES.values(), PORTUGUESE]}
+COLORS = ["#5ec8ff", "#ffb454", "#7ee787", "#ff7b9c", "#c8a2ff", "#f2e266", "#4fe0c4", "#ff8f6b"]
+
+DEFAULTS = {
+    "language": "Turco", "engine": "offline", "api_key": "", "font_size": 17, "fade_seconds": 8,
+    "overlay_x": None, "overlay_bottom": None, "overlay_width": 760, "ignored": [], "colors": {}, "above_all": True, "speed": "Equilibrada", "background": "#0c0d10", "transparency": 12, "background_transparency": 0,
+}
+
+
+class Config(dict):
+    def __init__(self, path: Path = HOME / "config.json"):
+        super().__init__(json.loads(json.dumps(DEFAULTS)))
+        self.path = path
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.update({k: v for k, v in saved.items() if k in DEFAULTS})
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def save(self) -> None:
+        try:
+            self.path.write_text(json.dumps(self, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as e:
+            print(f"[config] {e}")
+
+    def color_for(self, name: str) -> str:
+        if not name:
+            return "#ffffff"
+        if name not in self["colors"]:
+            self["colors"][name] = COLORS[len(self["colors"]) % len(COLORS)]
+            self.save()
+        return self["colors"][name]
+
+
+class Dictionary:
+    """Arquivo "errado=certo", aplicado à tradução. Recarrega sozinho quando é salvo."""
+
+    def __init__(self, path: Path = HOME / "dicionario.txt"):
+        self.path, self._stamp, self._rules = path, None, []
+        if not path.exists():
+            path.write_text("# Uma correção por linha: errado=certo\n# Exemplo: foguete=rush\n", encoding="utf-8")
+
+    def apply(self, text: str) -> str:
+        try:
+            stamp = self.path.stat().st_mtime_ns
+            if stamp != self._stamp:
+                lines = self.path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                pairs = [line.split("=", 1) for line in lines if "=" in line and not line.startswith("#")]
+                self._rules = [(re.compile(rf"(?<!\w){re.escape(a.strip())}(?!\w)", re.I), b.strip())
+                               for a, b in pairs if a.strip()]
+                self._stamp = stamp
+        except OSError:
+            return text
+        for pattern, new in self._rules:
+            text = pattern.sub(lambda _m: new, text)
+        return text
+
+
+def save_history(name: str, text: str, folder: Path = HOME / "historico") -> str:
+    folder.mkdir(parents=True, exist_ok=True)
+    line = f"[{time.strftime('%H:%M:%S')}] {name + ': ' if name else ''}{text}"
+    with open(folder / f"{time.strftime('%Y-%m-%d')}.txt", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    return line

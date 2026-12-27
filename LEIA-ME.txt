@@ -1,0 +1,27 @@
+RIKE TRANSLATOR
+
+1. Extraia o zip e feche qualquer versão anterior do Rike.
+2. Rode INSTALAR.bat.
+3. No TeamSpeak 3: Ferramentas > Opções > Complementos > ClientQuery
+   (deixe ativado) > Configurações: copie a chave de API.
+4. Abra "Rike Translator.bat", cole a chave na aba Ajustes e clique em Iniciar.
+   Na primeira vez baixa alguns GB de modelos.
+
+Atalhos: Ctrl+Alt+S iniciar/parar, Ctrl+Alt+R o que ele disse?,
+         Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda.
+No CS2 use "tela cheia em janela".
+No TeamSpeak desligue o pacote de sons.
+
+Arquivos (histórico, dicionário, log): %USERPROFILE%\.rike-translator
+Na opção Google, o texto reconhecido é enviado ao Google.
+Modelos: Whisper (MIT) e NLLB-200 (CC BY-NC 4.0, uso não comercial).
+
+VERSÕES
+1.0 - primeira versão
+1.1 - instalação fora da pasta (próximas versões não reinstalam); opção de legenda acima da barra de tarefas; número da versão na janela
+1.2 - instalador aguenta queda de internet e pula a parte da NVIDIA em PC sem NVIDIA
+1.3 - opção de velocidade da legenda
+1.4 - cor do fundo da legenda
+1.5 - transparência da legenda
+1.6 - transparência só do fundo
+1.7 - legenda sem borda azul; README em inglês

@@ -1,0 +1,178 @@
+"""Legenda por cima do jogo. Não recebe cliques, a não ser no modo "mover"."""
+import ctypes
+import sys
+import time
+import tkinter as tk
+from tkinter import font as tkfont
+
+from .layout import darken, is_light, key_color, layout
+
+PAD = 14
+
+
+class Overlay:
+    def __init__(self, root, config):
+        self.config = config
+        self.captions: dict = {}  # número -> (nome, cor, texto)
+        self.moving = False
+        self.hidden = False
+        self.until = 0.0
+        # duas janelas sobrepostas: o fundo embaixo e o texto em cima,
+        # para que cada um tenha a sua transparência
+        self.back = tk.Toplevel(root)
+        self.win = tk.Toplevel(root)
+        for window in (self.back, self.win):
+            window.overrideredirect(True)
+            window.attributes("-topmost", True)
+        self.apply_alpha()
+        self.canvas = tk.Canvas(self.win, bg="#0c0d10", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        for widget in (self.canvas, self.back):
+            widget.bind("<ButtonPress-1>", self._grab)
+            widget.bind("<B1-Motion>", self._drag)
+            widget.bind("<MouseWheel>", self._resize)
+        self._hide()
+        self._tick()
+
+    def apply_alpha(self) -> None:
+        transparency = max(0, min(80, self.config["transparency"]))
+        opacity = 1 - transparency / 100
+        self.win.attributes("-alpha", opacity)
+        background = max(0, min(100, self.config["background_transparency"]))
+        back = opacity * (1 - background / 100)
+        if self.moving:
+            back = max(back, 0.35)  # fundo invisível não dá para arrastar
+        self.back.attributes("-alpha", back)
+
+    def _hide(self) -> None:
+        self.win.withdraw()
+        self.back.withdraw()
+
+    # posição guardada pela borda de baixo: a caixa cresce para cima
+    def _place(self, height: int) -> None:
+        width = self.config["overlay_width"]
+        x, bottom = self.config["overlay_x"], self.config["overlay_bottom"]
+        if x is None:
+            x = (self.win.winfo_screenwidth() - width) // 2
+        if bottom is None:
+            bottom = self.win.winfo_screenheight() - 120
+        self.x, self.bottom = x, bottom
+        for window in (self.back, self.win):
+            window.geometry(f"{width}x{height}+{x}+{bottom - height}")
+
+    def show(self, number: int, name: str, text: str) -> None:
+        self.captions.pop(-1, None)  # tira o exemplo
+        self.captions[number] = (name, self.config.color_for(name.split(" + ")[0]), text)
+        for old in sorted(self.captions)[:-3]:
+            del self.captions[old]
+        self.until = time.monotonic() + self.config["fade_seconds"]
+        self.draw()
+
+    def repeat(self) -> None:
+        """"O que ele disse?": mostra de novo as últimas falas."""
+        if self.captions:
+            self.hidden = False
+            self.until = time.monotonic() + max(6, self.config["fade_seconds"])
+            self.draw()
+
+    def preview(self) -> None:
+        """Mostra a legenda por alguns segundos para conferir a aparência."""
+        if not self.captions:
+            self.captions[-1] = ("Exemplo", "#5ec8ff", "Assim vai ficar a legenda.")
+        self.repeat()
+
+    def toggle_hidden(self) -> None:
+        self.hidden = not self.hidden
+        self.draw()
+
+    def toggle_moving(self) -> None:
+        self.moving = not self.moving
+        if not self.moving:
+            self.config.save()
+        self.draw()
+
+    def draw(self) -> None:
+        visible = self.moving or (not self.hidden and self.captions and time.monotonic() < self.until)
+        if not visible:
+            self._hide()
+            return
+        size = self.config["font_size"]
+        normal = tkfont.Font(family="Segoe UI", size=size)
+        bold = tkfont.Font(family="Segoe UI", size=size, weight="bold")
+        items = [self.captions[k] for k in sorted(self.captions)]
+        if self.moving:  # o aviso indica o modo, sem borda
+            items = [("Rike", "#5ec8ff", "Arraste para mover. Use a roda do mouse para a largura.")]
+        rows = layout(items, self.config["overlay_width"] - 2 * PAD, normal.measure, bold.measure)
+        line = normal.metrics("linespace")
+        self.canvas.delete("all")
+        background = self.config["background"]
+        light = is_light(background)
+        self.back.configure(bg=background)
+        if sys.platform == "win32":
+            key = key_color(background)
+            self.canvas.configure(bg=key)
+            self.win.attributes("-transparentcolor", key)
+        else:
+            self.canvas.configure(bg=background)
+        self.apply_alpha()
+        for i, (prefix, color, text) in enumerate(rows):
+            y = PAD // 2 + i * line
+            if prefix:
+                color = darken(color) if light else color
+                self.canvas.create_text(PAD, y, text=prefix, anchor="nw", fill=color, font=bold)
+            self.canvas.create_text(PAD + bold.measure(prefix), y, text=text, anchor="nw", fill="#000000" if light else "#ffffff", font=normal)
+        self._place(len(rows) * line + PAD)
+        for window in (self.back, self.win):
+            window.deiconify()
+            window.attributes("-topmost", True)
+            self._click_through(window, not self.moving)
+        self._stack()
+
+    def raise_above(self) -> None:
+        """Volta para a frente de tudo, inclusive da barra de tarefas, sem roubar o foco."""
+        if self.config["above_all"] and self.win.state() != "withdrawn":
+            self._stack()
+
+    def _stack(self) -> None:
+        """Põe o texto no topo e o fundo logo atrás dele."""
+        if sys.platform != "win32":
+            self.win.lift(self.back)
+            return
+        user = ctypes.windll.user32
+        front, back = self._handle(self.win), self._handle(self.back)
+        # -1 = sempre no topo; 0x13 = sem mover, sem redimensionar, sem ativar
+        user.SetWindowPos(ctypes.c_void_p(front), ctypes.c_void_p(-1), 0, 0, 0, 0, 0x13)
+        user.SetWindowPos(ctypes.c_void_p(back), ctypes.c_void_p(front), 0, 0, 0, 0, 0x13)
+
+    def _handle(self, window):
+        return ctypes.windll.user32.GetAncestor(window.winfo_id(), 2)
+
+    def _click_through(self, window, on: bool) -> None:
+        if sys.platform != "win32":
+            return
+        window.update_idletasks()
+        user = ctypes.windll.user32
+        handle = self._handle(window)
+        style = user.GetWindowLongW(handle, -20) | 0x80000 | 0x80 | 0x08000000  # camada, sem barra, sem foco
+        user.SetWindowLongW(handle, -20, style | 0x20 if on else style & ~0x20)
+
+    def _grab(self, event) -> None:
+        self._offset = (event.x_root - self.x, event.y_root - self.bottom)
+
+    def _drag(self, event) -> None:
+        if self.moving:
+            self.config["overlay_x"] = event.x_root - self._offset[0]
+            self.config["overlay_bottom"] = event.y_root - self._offset[1]
+            self.draw()
+
+    def _resize(self, event) -> None:
+        if self.moving:
+            step = 40 if event.delta > 0 else -40
+            self.config["overlay_width"] = max(360, min(1600, self.config["overlay_width"] + step))
+            self.draw()
+
+    def _tick(self) -> None:
+        if self.until and time.monotonic() >= self.until and not self.moving:
+            self._hide()
+        self.raise_above()
+        self.win.after(100, self._tick)
