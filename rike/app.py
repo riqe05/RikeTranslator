@@ -240,6 +240,7 @@ class App:
             side="left", fill="x", expand=True)
         theme.label(box, tr("Vale a partir do próximo Iniciar."), 11, theme.MUTED, height=16).pack(fill="x")
         toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat")
+        toggle("Chat do TeamSpeak só no histórico, sem legenda", "chat_history_only")
         toggle("Ativar resposta rápida por atalho (Ctrl+Alt+T)", "popup", self.apply_popup)
         toggle("Ao fechar no X, continuar em segundo plano", "tray", self.apply_tray)
 
@@ -262,6 +263,7 @@ class App:
 
         section("Chat do jogo")
         toggle("Traduzir o chat do jogo (lê a área marcada na tela)", "game_chat", self.apply_game_chat)
+        toggle("Chat do jogo só no histórico, sem legenda", "game_history_only")
         buttons(("Marcar área do chat", self.select_area))
         theme.label(box, tr("Deixe o chat aberto e a legenda fora dessa área."), 11, theme.MUTED,
                     wraplength=520).pack(fill="x")
@@ -627,7 +629,9 @@ class App:
         else:
             key, shown = session * 100000 + caption.number, caption.text
         icon = "⚓" if caption.game else "✉" if caption.chat else ""
-        self.overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None)
+        only_history = caption.chat and self.config["game_history_only" if caption.game else "chat_history_only"]
+        if not only_history:
+            self.overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None)
         if not caption.final:
             return
         if not caption.chat:

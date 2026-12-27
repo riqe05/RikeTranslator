@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 2.0
+﻿RIKETRANSLATOR 2.1
 
 In the app, switch to English in "Ajustes" (Settings) > "Idioma do app".
 In English mode, captions are translated into English and you reply in English.
@@ -17,6 +17,7 @@ Game chat (SeaBattles)
 Settings > Game chat > "Select chat area" and drag around the messages.
 Then press Start. Keep the chat open and the captions outside that area.
 Reads English, Spanish and Turkish; screen images are never sent online.
+To keep chats out of the captions, turn on "history only" in Settings (per chat).
 
 Hotkeys: Ctrl+Alt+S start/stop, Ctrl+Alt+R "what did they say?",
          Ctrl+Alt+H hide, Ctrl+Alt+M move the captions,

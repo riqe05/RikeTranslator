@@ -93,7 +93,17 @@ def steps():
     app.running = True
     for who, msg in (("[SAS] Barba Roja", "vamos a la isla con la flota"), ("[SAS] Mehmet", "yardım")):
         app.show_caption(app.session, pipe.process_game(who, msg))
-    shot("17-chat-do-jogo"); app.running = False
+    shot("17-chat-do-jogo")
+    drawn = []; original = app.overlay.show; app.overlay.show = lambda *a: drawn.append(a[2])
+    def arrive(text, chat, game):
+        app.show_caption(app.session, Caption(9000 + len(app.entries), "Mehmet", text, True, 0.0, chat, game))
+        assert app.entries[-1][2] == text  # o histórico recebe sempre
+    app.set("game_history_only", True)
+    arrive("jogo 1", True, True); arrive("ts 1", True, False); arrive("voz 1", False, False)
+    app.set("game_history_only", False); app.set("chat_history_only", True)
+    arrive("jogo 2", True, True); arrive("ts 2", True, False); arrive("voz 2", False, False)
+    assert drawn == ["ts 1", "voz 1", "jogo 2", "voz 2"], drawn
+    app.overlay.show = original; app.running = False
     app.show_tab("Ajustes")
     from rike import app as app_module
     app.show_tab("Ajustes"); app.set("api_key", "CHAVE"); app.set("font_size", 25); app.set("language", "Russo")
@@ -107,7 +117,7 @@ def steps():
     c = app.config
     assert (c["font_size"], c["language"], c["ignored"], c["api_key"], c["wizard_done"]) == (17, "Turco", [], "CHAVE", True)
     assert app.reply_language == "Turco" and not app.people["Veli"].get()
-    assert c["chat_region"] is None and not c["game_chat"]
+    assert c["chat_region"] is None and not c["game_chat"] and not c["chat_history_only"]
     [w for w in app.pages.winfo_children()[0].winfo_children() if w.winfo_class() == "Canvas"][0].yview_moveto(1); shot("18-redefinido")
     app.set_ui_language("en")
     for _ in range(10): root.update(); time.sleep(.05)

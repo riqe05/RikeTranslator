@@ -39,6 +39,8 @@ EN = {
     "Idioma do app": "App language",
     "Chave do ClientQuery": "ClientQuery key",
     "Vale a partir do próximo Iniciar.": "Applies the next time you press Start.",
+    "Chat do TeamSpeak só no histórico, sem legenda": "TeamSpeak chat in history only, no captions",
+    "Chat do jogo só no histórico, sem legenda": "Game chat in history only, no captions",
     "Traduzir o chat do TeamSpeak (canal e privado)": "Translate TeamSpeak chat (channel and private)",
     "Ativar resposta rápida por atalho (Ctrl+Alt+T)": "Enable quick reply hotkey (Ctrl+Alt+T)",
     "Ao fechar no X, continuar em segundo plano": "Keep running in the background when closed with X",
