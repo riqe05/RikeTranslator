@@ -53,12 +53,55 @@ for light in (False, True):
     loud = np.full(BLOCK, .3, "float32"); quiet = np.zeros(BLOCK, "float32")
     got_ = [x for i in range(40) for x in seg_.feed(loud if i < 30 else quiet, i / 10)]
     assert [x.final for x in got_].count(True) == 1 and any(not x.final for x in got_) is not light, (light, got_)
+# nome que grudava em todo mundo
+sp = Speakers(); sp.start("Aberto", 0.0)
+def turn(name, a, b): sp.start(name, a); sp.stop(name, b)
+turn("Ana", 5, 7); assert sp.between(5, 7) == "Ana + Aberto"  # ainda pode ser conversa de verdade
+turn("Ana", 40, 42); assert sp.between(40, 42.3) == "Ana", sp.between(40, 42.3)
+turn("Bob", 50, 52); turn("Ana", 50, 52); assert sp.between(50, 52) in ("Ana + Bob", "Bob + Ana")
+assert sp.between(60, 62) == "Aberto"                          # sozinho, continua com o nome dele
+turn("Ana", 71, 71.3); assert sp.between(70, 74) == "Aberto"   # um "ok" no meio de uma fala comprida
+assert sp.endless(20) == {"Aberto"} and not sp.endless(10)
+sp.clear(); turn("Eco", 1, 3); turn("Ana", 1, 3)
+assert sp.between(1, 3, ["Eco"]) == "Ana" and sp.between(1, 3, ["Eco", "Ana"]) == ""
+
+class Sock:
+    def __init__(self): self.sent = []
+    def sendall(self, b): self.sent.append(b)
+def people_query():
+    q = TS3Query("K", Speakers(), lambda t: None, lambda n: None); q.sock = Sock()
+    q._line(q.sock, "clid=1 cid=2"); q._line(q.sock, "clid=1 client_nickname=Eu client_type=0|clid=5 client_nickname=Ana client_type=0"); return q
+def talk(q, on): q._line(q.sock, f"notifytalkstatuschange schandlerid=1 status={on} isreceivedwhisper=0 clid=5")
+q = people_query(); talk(q, 1)
+q._line(q.sock, "clid=5 client_nickname=Ana2 client_type=0"); talk(q, 0); assert not q.speakers.now()  # trocou de apelido
+def aged(answer):
+    q = people_query(); talk(q, 1); name, begin = q.talking["5"]; q.talking["5"] = name, begin - 10
+    q.asked = 0; assert q._long_talk(time.monotonic()); q._list(q.sock, ' -voice'); assert q.sock.sent[-1] == b"clientlist -voice\n"
+    q._line(q.sock, answer); return q.speakers.now()
+one = "clid=1 client_nickname=Eu client_type=0"
+assert aged(one + "|clid=5 client_nickname=Ana client_type=0 client_flag_talking=0") == set()   # aviso perdido
+assert aged(one) == set()                                                                       # saiu
+assert aged(one + "|clid=5 client_nickname=Ana client_type=0 client_flag_talking=1") == {"Ana"}  # fala mesmo
+assert aged(one + "|clid=5 client_nickname=Ana client_type=0") == {"Ana"}                        # sem a informação, não mexe
+q = people_query(); talk(q, 1); q._list(q.sock)
+q._line(q.sock, one + "|clid=5 client_nickname=Ana client_type=0 client_flag_talking=0"); assert q.speakers.now() == {"Ana"}  # acabou de começar
+
+# a troca de pessoa volta a separar as frases, mesmo com um microfone aberto
+from rike.audio import Capture
+sp = Speakers(); sp.start("Aberto", -100.0); parts = []
+cap = Capture(sp, lambda n: False, parts.append, print, lambda l: None)
+loud_ = np.full(BLOCK, .3, "float32")
+for i in range(40):
+    if i == 0: sp.start("Ana", 0)
+    if i == 20: sp.stop("Ana", 2.0); sp.start("Bob", 2.0)
+    cap.handle(loud_, i / 10)
+assert [x for x in parts if x.final], "não separou"
 # idioma de cada pessoa
 from types import SimpleNamespace as NS
 c = Config(); c["ui_language"] = "pt"; c["people_languages"] = {"Ana": "Espanhol", "Ivan": "Automático"}; asked = []
 class Rec2:
     def transcribe(self, pcm, lang): asked.append(lang); return "oi", lang or "ru"
-who = NS(name=""); who.between = lambda b, e: who.name
+who = NS(name=""); who.between = lambda b, e, ignored=(): who.name
 p = Pipeline(c, who, d, Rec2(), Translator(Off()), None, print)
 seg = NS(pcm=None, begin=0, end=0, number=1, final=True); out = []
 for who.name in ("Ana", "Mehmet", "Ivan", "Ana + Mehmet", ""):

@@ -132,6 +132,8 @@ class Capture(threading.Thread):
         who = self.speakers.now()
         if who and all(self.is_ignored(name) for name in who):
             block = np.zeros_like(block)  # só gente ignorada falando
+        # quem "fala" sem parar esconderia a troca de pessoa
+        who = frozenset(n for n in who - self.speakers.endless(now) if not self.is_ignored(n))
         for segment in self.segmenter.feed(block, now, who):
             self.on_segment(segment)
 

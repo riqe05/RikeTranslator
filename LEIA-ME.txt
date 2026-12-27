@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.0
+﻿RIKETRANSLATOR 3.1
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -48,6 +48,7 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.1 - nome de quem está com o microfone aberto não gruda mais nos outros; "ignorar" tira o nome da legenda
 3.0 - visual novo com menu lateral; Modo leve para PCs mais fracos; explicação de cada opção
 2.2 - idioma de cada pessoa; chat do jogo: mensagens de moderadores e nicks citados na mensagem
 2.1 - chats só no histórico, sem legenda (opcional)

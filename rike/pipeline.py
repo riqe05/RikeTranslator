@@ -116,7 +116,7 @@ class Pipeline(threading.Thread):
         return Caption(0, name, out, True, 0.0, True, True) if out else None
 
     def process(self, segment):
-        name = self.speakers.between(segment.begin, segment.end)
+        name = self.speakers.between(segment.begin, segment.end, self.config["ignored"])
         chosen = self.config.language_of(name)
         language = None if chosen == AUTO else LANGUAGES[chosen][0]
         text, detected = self.recognizer.transcribe(segment.pcm, language)

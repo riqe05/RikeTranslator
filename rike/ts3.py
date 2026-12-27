@@ -30,6 +30,8 @@ def parse(line: str) -> dict:
 class Speakers:
     """Intervalos de fala por pessoa, em time.monotonic(). Seguro entre threads."""
 
+    ENDLESS = 15.0  # s falando sem parar: microfone aberto ou aviso de parada perdido
+
     def __init__(self):
         self._lock = threading.Lock()
         self._active: dict = {}
@@ -54,15 +56,26 @@ class Speakers:
         with self._lock:
             return frozenset(self._active)
 
-    def between(self, begin: float, end: float) -> str:
-        """Quem falou no trecho. Junta dois nomes se o segundo falou quase tanto quanto o primeiro."""
+    def endless(self, now: float) -> frozenset:
+        with self._lock:
+            return frozenset(n for n, begin in self._active.items() if now - begin > self.ENDLESS)
+
+    def between(self, begin: float, end: float, ignored=()) -> str:
+        """Quem falou no trecho. Junta dois nomes se o segundo falou quase tanto quanto o primeiro.
+        Quem "fala" sem parar só leva o crédito quando ninguém mais falou em boa parte do trecho."""
         total: dict = {}
+        endless = set()
         with self._lock:
             spans = list(self._past) + [(n, b, end) for n, b in self._active.items()]
         for name, b, e in spans:
             overlap = min(e, end) - max(b, begin)
-            if overlap > 0:
+            if overlap > 0 and name not in ignored:
                 total[name] = total.get(name, 0) + overlap
+                if end - b > self.ENDLESS:
+                    endless.add(name)
+        others = {n: t for n, t in total.items() if n not in endless}
+        if others and max(others.values()) >= 0.4 * (end - begin):
+            total = others
         if not total:
             return ""
         ranked = sorted(total, key=total.get, reverse=True)
@@ -80,6 +93,8 @@ class TS3Query(threading.Thread):
         self.address = (host, port)
         self.names: dict = {}
         self.me: set = set()
+        self.talking: dict = {}  # clid -> (nome no começo da fala, quando começou)
+        self.asked = 0.0  # quando a última lista de pessoas foi pedida
         self._halt = threading.Event()
 
     def stop(self) -> None:
@@ -102,19 +117,21 @@ class TS3Query(threading.Thread):
 
     def _session(self) -> None:
         with socket.create_connection(self.address, timeout=3) as sock:
-            self.names, self.me = {}, set()
+            self.names, self.me, self.talking = {}, set(), {}
             sock.settimeout(0.5)
             self._send(sock, f"auth apikey={self.api_key}")
             self._send(sock, "clientnotifyregister schandlerid=0 event=notifytalkstatuschange")
             self._send(sock, "clientnotifyregister schandlerid=0 event=notifytextmessage")
             self._send(sock, "whoami")
-            self._send(sock, "clientlist")
+            self._list(sock)
             buffer, pinged, authenticated = b"", time.monotonic(), False
             while not self._halt.is_set():
                 if time.monotonic() - pinged > 60:  # mantém a conexão e atualiza os nomes
                     pinged = time.monotonic()
                     self._send(sock, "whoami")
-                    self._send(sock, "clientlist")
+                    self._list(sock)
+                elif self._long_talk(time.monotonic()):
+                    self._list(sock, " -voice")  # confere se ainda está falando mesmo
                 try:
                     data = sock.recv(8192)
                 except socket.timeout:
@@ -133,6 +150,24 @@ class TS3Query(threading.Thread):
                     else:
                         self._line(sock, line)
 
+    def _list(self, sock, extra: str = "") -> None:
+        self.asked = time.monotonic()
+        self._send(sock, "clientlist" + extra)
+
+    def _long_talk(self, now: float) -> bool:
+        return now - self.asked > 5 and any(now - begin > 5 for _name, begin in self.talking.values())
+
+    def _finish(self, clid: str) -> None:
+        name, _begin = self.talking.pop(clid, (None, 0))
+        if name is not None:  # o nome de quando começou: a pessoa pode ter trocado de apelido
+            self.speakers.stop(name, time.monotonic())
+
+    def _check_talking(self, people: dict) -> None:
+        """Solta quem saiu ou já parou de falar sem o aviso ter chegado."""
+        for clid, (_name, begin) in list(self.talking.items()):
+            if begin < self.asked - 1 and (clid not in people or people[clid].get("client_flag_talking") == "0"):
+                self._finish(clid)
+
     def _send(self, sock, command: str) -> None:
         sock.sendall((command + "\n").encode("utf-8"))
 
@@ -144,13 +179,14 @@ class TS3Query(threading.Thread):
                 return  # a sua própria voz não sai nos seus fones
             name = self.names.get(clid)
             if name is None:
-                self._send(sock, "clientlist")
+                self._list(sock)
                 name = f"#{clid}"
             if event.get("status") == "1":
+                self._finish(clid)
+                self.talking[clid] = name, time.monotonic()
                 self.speakers.start(name, time.monotonic())
             else:
-                self.speakers.stop(name, time.monotonic())
-                self.speakers.stop(f"#{clid}", time.monotonic())
+                self._finish(clid)
         elif line.startswith("notifytextmessage "):
             event = parse(line)
             # 1 = privada, 2 = canal; as suas próprias mensagens ficam de fora
@@ -163,8 +199,9 @@ class TS3Query(threading.Thread):
             if "client_nickname" not in line:  # resposta do whoami
                 self.me.add(fields["clid"])
                 return
-            for item in line.split("|"):
-                person = parse(item)
+            people = [parse(item) for item in line.split("|")]
+            self._check_talking({p.get("clid"): p for p in people})
+            for person in people:
                 clid, name = person.get("clid"), person.get("client_nickname")
                 if clid and name:
                     self.names[clid] = name
