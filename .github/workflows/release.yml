@@ -28,8 +28,9 @@ jobs:
           cp -r rike *.bat *.txt "dist/$folder/"
           (cd dist && zip -qr "RikeTranslator-v$version.zip" "$folder")
           if [ $exists = yes ]; then
-            gh release upload "v$version" "dist/RikeTranslator-v$version.zip" --clobber; exit 0
+            gh release upload "v$version" "dist/RikeTranslator-v$version.zip" --clobber
+            gh release edit "v$version" --notes "Baixe o arquivo RikeTranslator-v$version.zip, extraia e abra \"RikeTranslator.bat\"."; exit 0
           fi
           gh release create "v$version" "dist/RikeTranslator-v$version.zip" \
             --title "RikeTranslator $version" --target "$GITHUB_SHA" \
-            --notes "Baixe o arquivo RikeTranslator-v$version.zip, extraia e abra \"Rike Translator.bat\"."
+            --notes "Baixe o arquivo RikeTranslator-v$version.zip, extraia e abra \"RikeTranslator.bat\"."
