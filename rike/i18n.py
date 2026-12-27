@@ -124,7 +124,7 @@ EN = {
     "Sem placa NVIDIA.": "No NVIDIA card.",
     "Sem placa NVIDIA. Se ficar lento, ligue o Modo leve em Ajustes.":
         "No NVIDIA card. If it is slow, turn on Light mode in Settings.",
-    "Dividir": "Split", "Juntar": "Merge", "⚓ Chat do jogo": "⚓ Game chat", "TeamSpeak": "TeamSpeak",
+    "Jogador {n}": "Player {n}", "Dividir": "Split", "Juntar": "Merge", "⚓ Chat do jogo": "⚓ Game chat", "TeamSpeak": "TeamSpeak",
     "Mostra tudo na mesma lista.": "Shows everything in one list.",
     "Mostra o TeamSpeak de um lado e o chat do jogo do outro.": "Shows TeamSpeak on one side and game chat on the other.",
     "As falas e o chat do TeamSpeak aparecem aqui.": "TeamSpeak voice and chat show up here.",

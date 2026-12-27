@@ -2,8 +2,11 @@
 import re
 import sys
 import threading
-from collections import deque
+import unicodedata
+from collections import Counter, deque
 from difflib import SequenceMatcher
+
+from .i18n import tr
 
 # "389 | [SAS] Nome: mensagem"  (o número e a barra podem faltar quando há a tag)
 HEADER = re.compile(r"^\s*(?:(\d{1,5})\s*[|¦Il!]?\s*(?=\[)|(\d{1,5})\s*[|¦]\s*|(?=\[[^\]]{1,8}\]))(.*)$")
@@ -59,14 +62,31 @@ def join_lines(boxes) -> list:
     return [" ".join(t for _x, t in sorted(parts)) for _limit, parts in lines]
 
 
+# letras de enfeite -> a letra que elas imitam
+FANCY = str.maketrans("βΒĐƉΣΞΛλØøŁłЯИŦĦÐΦΔσιατυνηия", "BBDDEEΛΛOoLlRNTHDOAoiatuvnnr")
+CLANS = {"2Λ2": "ƧΛƧ", "22": "ƧΛƧ", "2A2": "ƧΛƧ"}  # letras espelhadas que o leitor lê como números
+KEEP = "çÇğĞıİöÖşŞüÜñÑãÃõÕ"
+
+
 def clean_name(name: str) -> str:
-    name = re.sub(r"[^\w\[\] ]+", " ", name)
+    """Tira símbolos e troca letras de enfeite por letras comuns: βĐ -> BD, KØRPIØ -> KORPIO."""
+    name = unicodedata.normalize("NFKC", re.sub("[™®©]", "", name)).translate(FANCY)
+    name = "".join(c if c in KEEP else "".join(p for p in unicodedata.normalize("NFKD", c)
+                                               if not unicodedata.combining(p)) for c in name)
+    name = re.sub(r"\[\s*\]", " ", re.sub(r"[^\w\[\] ]+", " ", name))
+    name = re.sub(r"(?<=\S)\s*\[\w?\s*\]?$", "", name.strip())  # enfeite de patente: 80[C★]
+    if len(re.findall(r"[A-Za-z]", name)) >= 3:  # ideogramas só de enfeite em volta de um nome comum
+        name = re.sub(r"[\u3040-\u30ff\u4e00-\u9fff]", " ", name)
     return re.sub(r"\s+", " ", name).strip()[:28]
+
+
+def has_headers(lines: list) -> bool:
+    return any(HEADER.match(line) or STAFF.match(line) for line in lines)
 
 
 def parse(lines: list) -> list:
     """Linhas -> (número, nome, mensagem). Linhas sem cabeçalho continuam a mensagem de cima."""
-    has_header = any(HEADER.match(line) or STAFF.match(line) for line in lines)
+    has_header = has_headers(lines)
     out: list = []
     current = None
     for line in lines:
@@ -100,6 +120,81 @@ def _key(text: str) -> str:
     return "".join(c for c in text.lower() if c.isalnum())
 
 
+def _alike(a: str, b: str) -> float:
+    return SequenceMatcher(None, a.lower(), b.lower()).ratio()
+
+
+class Names:
+    """Apelidos enfeitados saem diferentes a cada leitura. O número da pessoa não muda: juntando as
+    leituras dele, fica a mais confiável."""
+
+    def __init__(self):
+        self.people: dict = {}  # número -> [leituras de cada pessoa]
+        self.tags: Counter = Counter()
+        self.fixed: dict = {}  # nome já mostrado de cada pessoa: não fica mudando na tela
+
+    @staticmethod
+    def split(name: str) -> tuple:
+        found = re.match(r"^\[?\s*(\w{1,6})\s*\]\s*(.*)$", name)
+        if not found:
+            return "", Names.undress(name.strip("[] "))
+        tag = found.group(1)
+        tag = CLANS.get(tag) or (tag.upper().replace("0", "O") if re.search(r"[^\W\d_]", tag) else tag)
+        return tag, Names.undress(found.group(2))
+
+    @staticmethod
+    def undress(nick: str) -> str:
+        """O 乂 dos dois lados do nome é lido como X."""
+        return re.sub(r"^X([^\Wa-z_].{2,}?)X(\d*)$", r"\1\2", nick)
+
+    def see(self, number: str, name: str) -> None:
+        tag, nick = self.split(name)
+        if not number or not nick:
+            return
+        if tag:
+            self.tags[tag] += 1
+        groups = self.people.setdefault(number, [])
+        for readings in groups:
+            if max(_alike(nick, other) for _tag, other in readings) >= 0.4:
+                readings.append((tag, nick))
+                return
+        groups.append(deque([(tag, nick)], maxlen=40))
+
+    def best(self, number: str, name: str) -> str:
+        tag, nick = self.split(name)
+        groups = self.people.get(number, [])
+        if not groups:
+            return name
+        readings = max(groups, key=lambda r: max(_alike(nick, other) for _tag, other in r))
+        nicks = Counter(other for _tag, other in readings)
+        # a que mais se parece com todas as outras; no empate, a mais completa
+        nick = max(nicks, key=lambda n: sum(k * _alike(n, o) for o, k in nicks.items()) / len(readings) + 0.02 * len(n))
+        shown = self.fixed.get(id(readings), "")
+        if len(nick) > len(shown) and (nicks[nick] > 1 or not shown):  # só troca por um mais completo e confirmado
+            self.fixed[id(readings)] = nick
+        nick = self.fixed[id(readings)]
+        if len(re.findall(r"\w", nick)) < 2:
+            nick = tr("Jogador {n}", n=number)
+        tags = Counter(t for t, _nick in readings if t)
+        if not tags:
+            return nick
+        tag = tags.most_common(1)[0][0]
+        for known, seen in self.tags.most_common(12):  # "OZ" e "BZ" são o clã BOZ, bem mais comum
+            if seen >= 4 * self.tags[tag] and len(known) > len(tag) and _alike(known, tag) >= 0.7:
+                tag = known
+                break
+        return f"[{tag}] {nick}"
+
+
+def same_message(old: str, new: str) -> bool:
+    """A mesma mensagem lida de novo, inteira ou com o fim escondido."""
+    if len(new) <= 5 or len(old) <= 5:
+        return old == new
+    if SequenceMatcher(None, old, new).ratio() > 0.85:
+        return True
+    return len(new) >= 10 and len(new) < len(old) + 8 and SequenceMatcher(None, old[:len(new)], new).ratio() > 0.85
+
+
 class Memory:
     """Lembra o que já foi mostrado. A leitura varia um pouco de uma vez para outra."""
 
@@ -111,8 +206,8 @@ class Memory:
         fresh = []
         for number, name, text in messages:
             key = _key(text)
-            known = any(n == number and (k == key or (len(key) > 5 and SequenceMatcher(None, k, key).ratio() > 0.85))
-                        for n, k in self.seen)
+            # o número também pode ser lido errado; em mensagem comprida, basta o texto
+            known = any((n == number or len(key) > 14) and same_message(k, key) for n, k in self.seen)
             if not known:
                 self.seen.append((number, key))
                 if worth_translating(text):
@@ -205,11 +300,13 @@ def grab(region):
 
 
 class GameChat(threading.Thread):
-    def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, light=False):
+    def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, light=False,
+                 numbered=False, on_numbered=lambda: None):
         super().__init__(daemon=True, name="chat-do-jogo")
         self.region, self.on_message, self.on_error = region, on_message, on_error
         self.reader, self.capture, self.light, self.every = reader, capture, light, 3.0 if light else 1.2
-        self.memory = Memory()
+        self.memory, self.names = Memory(), Names()
+        self.numbered, self.on_numbered = numbered, on_numbered  # este chat tem "número | nome:"?
         self.halted = threading.Event()
         self.last = None
 
@@ -222,7 +319,17 @@ class GameChat(threading.Thread):
         if stamp == self.last:  # nada mudou na tela: não gasta processador
             return
         self.last = stamp
-        for name, text in self.memory.new(parse(reader.lines(image))):
+        lines = reader.lines(image)
+        if has_headers(lines):
+            if not self.numbered:
+                self.numbered = True
+                self.on_numbered()
+        elif self.numbered:  # não é o chat: outra janela está na frente do jogo
+            return
+        messages = parse(lines)
+        for number, name, _text in messages:
+            self.names.see(number, name)
+        for name, text in self.memory.new([(n, self.names.best(n, name), text) for n, name, text in messages]):
             if not self.halted.is_set():
                 self.on_message(name, text)
 

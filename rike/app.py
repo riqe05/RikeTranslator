@@ -607,7 +607,9 @@ class App:
             self.post(self.set_names, tr("Não consegui ler o chat do jogo: {e}", e=error))
             self.post(self.show_error)
 
-        self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light)
+        self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
+                             numbered=self.config["chat_numbered"],
+                             on_numbered=lambda: self.post(self.set, "chat_numbered", True))
         self.game.start()
 
     def _stop_game_chat(self) -> None:
@@ -630,6 +632,7 @@ class App:
         self.root.deiconify()
         if region:
             self.set("chat_region", region)
+            self.set("chat_numbered", False)
             self.set("game_chat", True)
         elif not self.config["chat_region"]:
             self.set("game_chat", False)

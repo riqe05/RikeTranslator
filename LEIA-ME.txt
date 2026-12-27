@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.3
+﻿RIKETRANSLATOR 3.4
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -50,6 +50,7 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.4 - chat do jogo: apelidos enfeitados mais estáveis, menos repetição e nada de ler outras janelas
 3.3 - frases de pessoas diferentes não se misturam mais; nomes certos com mais de um servidor no TeamSpeak
 3.2 - Ao vivo dividido entre TeamSpeak e chat do jogo; legenda do chat do jogo em outro lugar (opcionais)
 3.1 - nome de quem está com o microfone aberto não gruda mais nos outros; "ignorar" tira o nome da legenda

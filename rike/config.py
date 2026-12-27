@@ -24,7 +24,7 @@ DEFAULTS = {
     "language": "Turco", "engine": "offline", "api_key": "", "font_size": 17, "fade_seconds": 8,
     "overlay_x": None, "overlay_bottom": None, "overlay_width": 760, "ignored": [], "colors": {}, "above_all": True, "speed": "Equilibrada", "background": "#0c0d10", "transparency": 12, "background_transparency": 0,
     "ui_language": "pt", "chat": True, "popup": True, "tray": False, "wizard_done": False,
-    "game_chat": False, "chat_region": None,
+    "game_chat": False, "chat_region": None, "chat_numbered": False,
     "chat_history_only": False,
     "game_place": "junto",  # legenda do chat do jogo: junto, separado ou historico
     "game_overlay_x": None, "game_overlay_bottom": None, "game_overlay_width": 560,

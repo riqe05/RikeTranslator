@@ -75,6 +75,39 @@ assert staff[0][2].endswith("lazım") and staff[1][2] == "this is the last warni
 assert staff[2][2] == "vamos a cerrar el chat", staff
 assert not gamechat.worth_translating("jajajjaja") and not gamechat.worth_translating(":v")
 
+# apelido enfeitado: cada leitura sai de um jeito
+names = gamechat.Names()
+clean = gamechat.clean_name
+assert clean("★KØRPIØ★") == "KORPIO" and clean("βĐ.βĚLi,54") == "BD BELi 54" and clean("ÇAĞRI_ŞİMŞEK") == "ÇAĞRI_ŞİMŞEK", clean("βĐ.βĚLi,54")
+for n in range(6): names.see("7", clean("[TUR] Kaptan")); names.see("8", clean("[TUR] Reis"))
+raw = ["[TUR] βĐ.βËLi,54", "[T0R] βĐ.βĚLi,54", "[UR] βĐ.βLI,54", "[TUR] βĐ.βĚLi,54", "[] β 54"]
+for r in raw: names.see("64", clean(r))
+shown = {names.best("64", clean(r)) for r in raw}; print("apelido:", shown); assert shown == {"[TUR] BD BELi 54"}
+names.see("64", "Capitana"); assert names.best("64", "Capitana") == "Capitana" and names.best("64", clean(raw[0])) == "[TUR] BD BELi 54"  # número repetido
+names.see("9", clean("[UR] Ana")); assert names.best("9", "Ana") == "[TUR] Ana"
+for r in ("[TUR] βĐ.βL,54", "[UR] βĐ.βL,54") * 15: names.see("64", clean(r)); assert names.best("64", clean(r)) == "[TUR] BD BELi 54"  # não encolhe
+def label(number, text): n = gamechat.Names(); n.see(number, clean(text)); return n.best(number, clean(text))
+assert label("1", "乂VABIO乂") == label("1", "XVABIOX") == "VABIO" and label("1", "XGIRAX80[C★]™") == "GIRA80" and label("1", "Xena") == "Xena"
+assert label("1", "[2λ2] sTrσиg™") == "[ƧΛƧ] sTrong" and label("1", "[TUR]テ Lagos.67") == "[TUR] Lagos 67" and label("1", "孔亏讯") == "孔亏讯"
+assert label("328", "-Δ") == "Jogador 328"
+green = gamechat.parse(["12 | [TUR] Ana: hello friends", "SMOD | Almirante: Gerekli ceza verilmiştir"]); assert green[1][1:] == ("SMOD Almirante", "Gerekli ceza verilmiştir")
+assert names.best("", "MOD Capitan") == "MOD Capitan"
+# a mesma mensagem não aparece de novo quando a leitura muda um pouco ou o fim fica escondido
+memory = gamechat.Memory(); memory.first = False
+assert memory.new([("64", "x", "vamos todos a la isla del norte ahora mismo")])
+assert not memory.new([("64", "x", "vamos todos a la isla del norte")]) and not memory.new([("", "x", "vamos todos a la isla del nortc ahora mismo")])
+assert memory.new([("64", "x", "vamos todos a la isla del sur, no al norte")]) and memory.new([("12", "x", "ayuda")]) and memory.new([("13", "x", "ayuda")])
+# outra janela na frente do jogo
+class Lines:
+    def __init__(self, *frames): self.frames = list(frames)
+    def lines(self, image): return self.frames.pop(0)
+got, seen_numbers, shade = [], [], iter(range(9))
+game = gamechat.GameChat(lambda: 0, lambda n, t: got.append((n, t)), errors.append, on_numbered=lambda: seen_numbers.append(1),
+                         capture=lambda region: Image.new("RGB", (4, 4), (next(shade) * 25, 0, 0)))
+fake = Lines(["64 | [TUR] Ana: we need more ships"], ["Videos for you", "Some long page title"], ["64 | [TUR] Ana: they are coming now"])
+for _ in range(3): game.step(fake)
+assert got == [("[TUR] Ana", "we need more ships"), ("[TUR] Ana", "they are coming now")] and seen_numbers == [1], got
+
 class Fake:
     def translate(self, text, a, b, engine="offline", final=True): return f"{a}>{b}:{text}"
 pipe = Pipeline(Config(), None, Dictionary(), None, Fake(), None, None)

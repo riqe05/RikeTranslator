@@ -1,4 +1,5 @@
 """Lista de falas da tela Ao vivo. Com a tela dividida, há uma para o TeamSpeak e outra para o jogo."""
+import re
 from tkinter import font as tkfont
 
 import customtkinter as ctk
@@ -20,8 +21,8 @@ class History:
             self.name_width, start = int(96 * scale), int(106 * scale)
             text.configure(tabs=(start, "left"))
         else:
-            name_end, start = int(172 * scale), int(190 * scale)
-            self.name_width = name_end - int(50 * scale)
+            name_end, start = int(204 * scale), int(220 * scale)
+            self.name_width = name_end - int(44 * scale)
             text.configure(tabs=(name_end, "right", start, "left"))
         gap = int(7 * scale)
         text.tag_configure("row", lmargin2=start, rmargin=int(8 * scale), spacing1=gap, spacing3=gap)
@@ -34,6 +35,9 @@ class History:
         self.box.configure(state="disabled")
 
     def _fit(self, name: str) -> str:
+        if self.name_font.measure(name) <= self.name_width:
+            return name
+        name = re.sub(r"\[[^\]]*\]\s*", "", name, count=1)  # sem espaço, sai a sigla do clã e fica o apelido
         if self.name_font.measure(name) <= self.name_width:
             return name
         while name and self.name_font.measure(name + "…") > self.name_width:
