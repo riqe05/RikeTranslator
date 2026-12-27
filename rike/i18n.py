@@ -49,6 +49,9 @@ EN = {
     "Legenda sempre acima de tudo, inclusive da barra de tarefas": "Keep captions above everything, taskbar included",
     "Mover legenda": "Move captions", "Dicionário": "Dictionary", "Pasta do histórico": "History folder",
     "Abrir assistente": "Open setup assistant", "Copiar registro de erro": "Copy error log",
+    "Redefinir": "Reset", "Ajustes redefinidos.": "Settings reset.",
+    "Voltar todos os ajustes ao padrão?\n\nA chave, o idioma do app, o histórico e o dicionário são mantidos.":
+        "Restore all settings to default?\n\nThe key, app language, history and dictionary are kept.",
     "Registro copiado. Cole na conversa com Ctrl+V.": "Log copied. Paste it with Ctrl+V.",
     "Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder":
         "Hotkeys: Ctrl+Alt+S start/stop · R what did they say? · H hide · M move · T reply",

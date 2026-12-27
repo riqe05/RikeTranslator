@@ -7,7 +7,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
-from tkinter import colorchooser
+from tkinter import colorchooser, messagebox
 
 import customtkinter as ctk
 
@@ -252,6 +252,7 @@ class App:
 
         section("Ajuda")
         buttons(("Abrir assistente", self.open_wizard), ("Copiar registro de erro", self.copy_log))
+        buttons(("Redefinir", self.reset_settings))
         theme.label(box, tr("Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder"),
                     11, theme.MUTED, wraplength=520).pack(fill="x", pady=(6, 0))
 
@@ -349,6 +350,28 @@ class App:
         self.set("background", color)
         self.swatch.configure(fg_color=color)
         self.overlay.preview()
+
+    def reset_settings(self) -> None:
+        if not messagebox.askyesno(tr("Redefinir"), tr("Voltar todos os ajustes ao padrão?\n\nA chave, o idioma "
+                                   "do app, o histórico e o dicionário são mantidos."), parent=self.root):
+            return
+        self.config.reset()
+        self.reply_language = self.config["language"]
+        for ignored in self.people.values():
+            ignored.set(False)
+        if self.capture:
+            self.capture.segmenter.set_speed(self.config["speed"])
+        self.apply_popup()
+        self.apply_tray()
+        self.overlay.moving = self.overlay.hidden = False
+        self.overlay.apply_alpha()
+        self.overlay.preview()
+
+        def redraw():
+            self._build()
+            self.notice.configure(text=tr("Ajustes redefinidos."), text_color=theme.GREEN)
+
+        self.root.after(10, redraw)  # o botão clicado é recriado junto com a tela
 
     def open(self, path) -> None:
         if not path.suffix:

@@ -26,6 +26,10 @@ DEFAULTS = {
 }
 
 
+# "Redefinir" não mexe nestes: sem a chave o app para de funcionar
+KEEP_ON_RESET = ("api_key", "ui_language", "wizard_done")
+
+
 class Config(dict):
     def __init__(self, path: Path = HOME / "config.json"):
         super().__init__(json.loads(json.dumps(DEFAULTS)))
@@ -41,6 +45,13 @@ class Config(dict):
             self.path.write_text(json.dumps(self, ensure_ascii=False, indent=2), encoding="utf-8")
         except OSError as e:
             print(f"[config] {e}")
+
+    def reset(self) -> None:
+        """Volta os ajustes ao padrão."""
+        for key, value in json.loads(json.dumps(DEFAULTS)).items():
+            if key not in KEEP_ON_RESET:
+                self[key] = value
+        self.save()
 
     def color_for(self, name: str) -> str:
         if not name:

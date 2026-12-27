@@ -58,6 +58,19 @@ def steps():
         app.wizard.forward(); shot(f"{n}-assistente-{n - 6}")
     app.wizard.caption_arrived(); app.wizard.forward()
     assert app.config["wizard_done"] and app.wizard is None
+    from rike import app as app_module
+    app.show_tab("Ajustes"); app.set("api_key", "CHAVE"); app.set("font_size", 25); app.set("language", "Russo")
+    app.people["Veli"].set(True); app._save_ignored()
+    app_module.messagebox.askyesno = lambda *a, **k: False
+    app.reset_settings()
+    assert app.config["font_size"] == 25
+    app_module.messagebox.askyesno = lambda *a, **k: True
+    app.reset_settings()
+    for _ in range(10): root.update(); time.sleep(.05)
+    c = app.config
+    assert (c["font_size"], c["language"], c["ignored"], c["api_key"], c["wizard_done"]) == (17, "Turco", [], "CHAVE", True)
+    assert app.reply_language == "Turco" and not app.people["Veli"].get()
+    [w for w in app.pages.winfo_children()[0].winfo_children() if w.winfo_class() == "Canvas"][0].yview_moveto(1); shot("15-redefinido")
     app.set_ui_language("en")
     for _ in range(10): root.update(); time.sleep(.05)
     shot("12-english"); app.show_tab("Ajustes"); shot("13-english-settings")
