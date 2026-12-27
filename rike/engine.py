@@ -8,6 +8,7 @@ from .config import BY_CODE, HOME
 MODELS = HOME / "modelos"
 NLLB = "OpenNMT/nllb-200-distilled-1.3B-ct2-int8"
 NLLB_LIGHT = "skywood/nllb-200-distilled-600M-ct2-int8"
+NLLB_LIGHT_REVISION = "e114450981f0bf7792f2d00fe81a4d3c1ce05695"  # versão conferida
 
 
 def light_threads() -> int:
@@ -47,7 +48,8 @@ class Offline:
     def __init__(self, gpu: bool, light: bool = False, later: bool = False):
         """`later`: baixa agora, mas só ocupa memória se for preciso (Google ligado no modo leve)."""
         from huggingface_hub import snapshot_download
-        self.path = snapshot_download(NLLB_LIGHT if light else NLLB, cache_dir=str(MODELS))
+        self.path = snapshot_download(NLLB_LIGHT if light else NLLB, cache_dir=str(MODELS),
+                                      revision=NLLB_LIGHT_REVISION if light else None)
         self.gpu, self.light = gpu, light
         self.lock = threading.Lock()
         self.model = self.tokenizer = None
