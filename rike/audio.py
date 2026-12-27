@@ -57,6 +57,7 @@ class Segmenter:
 
     def __init__(self):
         self.number = 0
+        self.light = False  # modo leve: sem prévias
         self.before = deque(maxlen=2)
         self.set_speed("Equilibrada")
         self._reset()
@@ -64,6 +65,8 @@ class Segmenter:
     def set_speed(self, name: str) -> None:
         """Pode ser chamado com a tradução ligada."""
         self.SILENCE, self.MAX, self.PREVIEW = self.SPEEDS.get(name, self.SPEEDS["Equilibrada"])
+        if self.light:
+            self.PREVIEW = self.next_preview = self.MAX + 1
 
     def _reset(self):
         self.blocks, self.voiced, self.quiet, self.who = [], 0, 0, frozenset()

@@ -10,6 +10,7 @@ Legendas traduzidas em tempo real para quem fala no TeamSpeak 3, por cima do jog
 - Histórico, dicionário do grupo e resposta rápida, inclusive por atalho durante o jogo.
 - App em português ou inglês, com opção de continuar em segundo plano.
 - Posição, cor, transparência e velocidade da legenda ajustáveis.
+- Modo leve para PCs mais fracos.
 
 ## Como instalar
 

@@ -125,9 +125,12 @@ class Memory:
 class Reader:
     """Leitor de texto em imagem (roda no processador, não disputa a placa de vídeo)."""
 
-    def __init__(self):
+    def __init__(self, light: bool = False):
         from rapidocr import RapidOCR
-        self.ocr = RapidOCR(params={"Global.log_level": "critical"})
+        params = {"Global.log_level": "critical"}
+        if light:
+            params["EngineConfig.onnxruntime.intra_op_num_threads"] = 2
+        self.ocr = RapidOCR(params=params)
 
     def lines(self, image) -> list:
         import numpy as np
@@ -202,10 +205,10 @@ def grab(region):
 
 
 class GameChat(threading.Thread):
-    def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, every=1.2):
+    def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, light=False):
         super().__init__(daemon=True, name="chat-do-jogo")
         self.region, self.on_message, self.on_error = region, on_message, on_error
-        self.reader, self.capture, self.every = reader, capture, every
+        self.reader, self.capture, self.light, self.every = reader, capture, light, 3.0 if light else 1.2
         self.memory = Memory()
         self.halted = threading.Event()
         self.last = None
@@ -225,7 +228,7 @@ class GameChat(threading.Thread):
 
     def run(self) -> None:
         try:
-            reader = self.reader()
+            reader = self.reader(self.light)
         except Exception as e:
             print(f"[chat do jogo] {type(e).__name__}: {e}")
             self.on_error(e)

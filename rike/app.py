@@ -9,10 +9,11 @@ import time
 import tkinter as tk
 import webbrowser
 from tkinter import colorchooser, messagebox
+from tkinter import font as tkfont
 
 import customtkinter as ctk
 
-from . import __version__, i18n, logs, theme, update
+from . import __version__, i18n, icons, logs, pages, theme, update
 from .audio import Capture, Segmenter
 from .config import AUTO, DEFAULT, HOME, LANGUAGES, Config, Dictionary, save_history
 from .gamechat import GameChat
@@ -21,13 +22,22 @@ from .overlay import Overlay
 from .popup import ReplyPopup
 from .preview import LivePreview
 from .selector import Selector
+from .tooltip import Tooltip
 from .ts3 import Speakers, TS3Query
 from .wizard import Wizard
 
 ENGINES = {"offline": "No meu PC", "google": "Google (reserva no PC)"}
-TABS = ("Histórico", "Pessoas", "Ajustes")
-DEFAULT_BACKGROUND = "#0c0d10"
+TABS = ("Ao vivo", *pages.PAGES)
 GAME_COLOR = "#f2c14e"
+HINTS = {  # explicação de cada opção da parte de cima, conforme a escolha
+    "Ouvir em": lambda v: "O app descobre o idioma a cada frase. Pode errar em frases curtas." if v == AUTO else
+                          "Idioma que as pessoas falam no TeamSpeak. Dá para mudar por pessoa em Pessoas.",
+    "No meu PC": "Traduz sem internet. Nada sai do computador.",
+    "Google (reserva no PC)": "Traduz as frases prontas pela internet. Alivia o PC, mas o texto é enviado ao Google.",
+    "Rápida": "Mostra a legenda mais cedo. Pode cortar frases no meio e usa mais o PC.",
+    "Equilibrada": "Meio-termo entre rapidez e tradução boa.",
+    "Precisa": "Espera a pessoa terminar de falar. Traduz melhor, mas demora mais.",
+}
 
 
 class App:
@@ -36,6 +46,7 @@ class App:
         self.config, self.dictionary, self.speakers = Config(), Dictionary(), Speakers()
         i18n.set_language(self.config["ui_language"])
         self.inbox: queue.SimpleQueue = queue.SimpleQueue()
+        self.light = False  # modo dos modelos carregados
         self.recognizer = self.translator = self.pipeline = self.capture = self.ts3 = None
         self.running = self.loading = self.listening = False
         self.after_load: list = []
@@ -52,8 +63,8 @@ class App:
         self.key = tk.StringVar(value=self.config["api_key"])
         self.key.trace_add("write", lambda *_: self.set("api_key", self.key.get().strip()))
         root.title(f"RikeTranslator {__version__}")
-        root.geometry("640x790")
-        root.minsize(600, 720)
+        root.geometry("900x640")
+        root.minsize(820, 600)
         root.configure(fg_color=theme.BG)
         self.overlay = Overlay(root, self.config)
         self.popup = ReplyPopup(root, self)
@@ -69,225 +80,157 @@ class App:
         if self.main is not None:
             self.main.destroy()
         main = self.main = ctk.CTkFrame(self.root, fg_color="transparent")
-        main.pack(fill="both", expand=True, padx=24, pady=(20, 16))
-
-        top = ctk.CTkFrame(main, fg_color="transparent")
-        top.pack(fill="x")
-        self.start_button = theme.button(top, tr("Parar" if self.running else "Iniciar"), self.toggle,
-                                         primary=True, width=118, height=44)
-        self.start_button.pack(side="right")
-        if self.loading:
-            self.start_button.configure(state="disabled")
-        theme.label(top, "RikeTranslator", 25, bold=True, height=30).pack(anchor="w")
-        line = ctk.CTkFrame(top, fg_color="transparent")
-        line.pack(anchor="w", fill="x")
-        theme.label(line, f"v{__version__}", 12, theme.MUTED, height=18).pack(side="left")
-        self.dot = theme.label(line, "●", 14, theme.RED, height=18)
-        self.dot.pack(side="left", padx=(8, 4))
-        self.status = theme.label(line, self.status_text, 12, theme.MUTED, height=18)
-        self.status.pack(side="left")
-        self.names_status = theme.label(main, self.names_text, 12, theme.MUTED, wraplength=580, height=18)
-        self.names_status.pack(fill="x", pady=(2, 0))
-
-        self.banners = ctk.CTkFrame(main, fg_color="transparent")
+        main.pack(fill="both", expand=True)
+        self._sidebar(main)
+        content = ctk.CTkFrame(main, fg_color="transparent")
+        content.pack(side="left", fill="both", expand=True, padx=(26, 22), pady=(18, 10))
+        self.banners = ctk.CTkFrame(content, fg_color="transparent")
         self.error_banner = self.update_banner = None
-
-        cards = ctk.CTkFrame(main, fg_color="transparent")
-        cards.pack(fill="x", pady=(8, 8))
-        self.cards = cards
+        self.notice = theme.label(content, "", 13, theme.GREEN, wraplength=630, height=22)
+        self.notice.pack(side="bottom", fill="x", pady=(6, 0))
+        self.body = ctk.CTkFrame(content, fg_color="transparent")
+        self.body.pack(fill="both", expand=True)
+        self.live_page = ctk.CTkFrame(self.body, fg_color="transparent")
+        self.pages = ctk.CTkFrame(self.body, fg_color="transparent")
+        self._live()
         if self.update_found:
             self.show_update(*self.update_found)
-        for i, (title, values, current, command) in enumerate((
-                ("Ouvir em", [*LANGUAGES, AUTO], self.config["language"], lambda v: self.set("language", v)),
-                ("Tradução", list(ENGINES.values()), ENGINES.get(self.config["engine"], ENGINES["offline"]),
-                 lambda v: self.set("engine", next(k for k, n in ENGINES.items() if n == v))),
-                ("Velocidade", list(Segmenter.SPEEDS), self.config["speed"], self.set_speed))):
-            cards.grid_columnconfigure(i, weight=1, uniform="cards")
-            card = ctk.CTkFrame(cards, fg_color=theme.CARD, corner_radius=10)
-            card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0 if i == 2 else 5))
-            theme.label(card, tr(title), 12, theme.MUTED, height=18).pack(fill="x", padx=14, pady=(8, 0))
-            theme.menu(card, values, current, command, width=150, height=28).pack(fill="x", padx=6, pady=(0, 6))
-
-        self.meter = ctk.CTkProgressBar(main, height=4, fg_color=theme.CARD, progress_color=theme.ACCENT)
-        self.meter.pack(fill="x", pady=(0, 8))
-        self.meter.set(0)
-
-        titles = {tr(t): t for t in TABS}
-        tabs = self.tabs = ctk.CTkSegmentedButton(main, values=list(titles), command=lambda v: self.show_tab(titles[v]),
-                                      height=38, corner_radius=10, font=theme.font(14, True), fg_color=theme.CARD,
-                                      unselected_color=theme.CARD, unselected_hover_color=theme.SELECTED,
-                                      selected_color=theme.SELECTED, selected_hover_color=theme.SELECTED,
-                                      text_color=theme.TEXT)
-        tabs.pack(fill="x")
-
-        reply = ctk.CTkFrame(main, fg_color="transparent")
-        reply.pack(side="bottom", fill="x", pady=(10, 0))
-        theme.label(reply, tr("Resposta rápida: escreva em português e aperte Enter para copiar a tradução"),
-                    13, theme.SOFT, bold=True, wraplength=580).pack(fill="x")
-        row = ctk.CTkFrame(reply, fg_color="transparent")
-        row.pack(fill="x", pady=(4, 0))
-        theme.menu(row, list(LANGUAGES), self.reply_language, self.set_reply_language, width=120,
-                   height=42).pack(side="right", padx=(10, 0))
-        self.reply = theme.entry(row, height=42, placeholder_text=tr("Escreva aqui…"))
-        self.reply.pack(side="left", fill="x", expand=True)
-        self.reply.bind("<Return>", lambda _e: self.send_reply())
-        self.notice = theme.label(reply, "", 13, theme.GREEN, wraplength=580, height=20)
-        self.notice.pack(fill="x", pady=(4, 0))
-        self.live = LivePreview(self, self.reply, reply, self.notice, fill="x", pady=(6, 0))
-        self.reply.bind("<Key>", lambda e: e.keysym != "Return" and self.notice.configure(text=""), add="+")
-
-        self.pages = ctk.CTkFrame(main, fg_color=theme.CARD, corner_radius=14)
-        self.pages.pack(fill="both", expand=True, pady=(8, 0))
         self.show_tab(self.tab)
         self.update_status()
 
-    def show_tab(self, tab: str) -> None:
-        self.tab = tab
-        self.tabs.set(tr(tab))
-        for child in self.pages.winfo_children():
-            child.destroy()
-        self.history = self.people_frame = None
-        {"Histórico": self._history_page, "Pessoas": self._people_page, "Ajustes": self._settings_page}[tab]()
+    def _sidebar(self, main) -> None:
+        side = ctk.CTkFrame(main, fg_color=theme.SIDE, corner_radius=0, width=212)
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        head = ctk.CTkFrame(side, fg_color="transparent")
+        head.pack(fill="x", padx=(24, 10), pady=(20, 16))
+        theme.label(head, "RikeTranslator", 19, bold=True, height=28).pack(fill="x")
+        theme.label(head, tr("versão {v}", v=__version__), 12, theme.MUTED, height=16).pack(fill="x")
+        self.nav = {}
+        for name in TABS:
+            images = icons.nav(name, theme.MUTED), icons.nav(name, theme.ACCENT)
+            item = ctk.CTkButton(side, text=" " + tr(name), image=images[0], anchor="w", compound="left", height=42,
+                                 corner_radius=10, font=theme.font(15), fg_color="transparent",
+                                 hover_color=theme.SELECTED, text_color=theme.SOFT,
+                                 command=lambda n=name: self.show_tab(n))
+            item.pack(fill="x", padx=14, pady=2)
+            self.nav[name] = item, images
 
-    def _history_page(self) -> None:
-        self.history = ctk.CTkTextbox(self.pages, fg_color="transparent", text_color=theme.TEXT, wrap="word",
-                                      font=theme.font(14), height=80)
-        self.history.pack(fill="both", expand=True, padx=8, pady=8)
-        self.history.tag_config("time", foreground=theme.MUTED)
+        self.start_button = theme.button(side, tr("Parar" if self.running else "Iniciar"), self.toggle,
+                                         primary=True, height=46)
+        self.start_button.pack(side="bottom", fill="x", padx=14, pady=(10, 18))
+        if self.loading:
+            self.start_button.configure(state="disabled")
+        self.meter = ctk.CTkProgressBar(side, height=4, fg_color=theme.SELECTED, progress_color=theme.ACCENT)
+        self.meter.pack(side="bottom", fill="x", padx=20, pady=(8, 0))
+        self.meter.set(0)
+        self.names_status = theme.label(side, self.names_text, 12, theme.MUTED, wraplength=158, height=16)
+        self.names_status.pack(side="bottom", fill="x", padx=(39, 10))
+        line = ctk.CTkFrame(side, fg_color="transparent")
+        line.pack(side="bottom", fill="x", padx=(22, 10))
+        self.dot = theme.label(line, "●", 13, theme.RED, height=18)
+        self.dot.pack(side="left", anchor="n")
+        self.status = theme.label(line, self.status_text, 13, height=18, wraplength=158)
+        self.status.pack(side="left", padx=(6, 0))
+
+    def _live(self) -> None:
+        page = self.live_page
+        top = ctk.CTkFrame(page, fg_color="transparent")
+        top.pack(fill="x", pady=(0, 10))
+        for title, values, current, command, width in (
+                ("Ouvir em", [*LANGUAGES, AUTO], self.config["language"], lambda v: self.set("language", v), 136),
+                ("Tradução", list(ENGINES.values()), ENGINES.get(self.config["engine"], ENGINES["offline"]),
+                 lambda v: self.set("engine", next(k for k, n in ENGINES.items() if n == v)), 214),
+                ("Velocidade", list(Segmenter.SPEEDS), self.config["speed"], self.set_speed, 146)):
+            card = ctk.CTkFrame(top, fg_color="transparent")
+            card.pack(side="left", padx=(0, 18))
+            theme.label(card, tr(title), 12, theme.MUTED, height=16).pack(fill="x", padx=9)
+            menu = theme.menu(card, values, current, command, width=width, color=theme.BG, font=theme.font(15, True))
+            menu.pack(anchor="w")
+            names = {tr(v): v for v in values}
+            Tooltip(card, lambda t=title, m=menu, n=names: tr(HINTS[t](n[m.get()]) if t in HINTS else HINTS[n[m.get()]]))
+
+        reply = ctk.CTkFrame(page, fg_color=theme.CARD, corner_radius=14)
+        reply.pack(side="bottom", fill="x", pady=(12, 0))
+        theme.label(reply, tr("Resposta rápida: escreva em português e aperte Enter para copiar a tradução"),
+                    12, theme.SOFT, bold=True, height=18).pack(fill="x", padx=18, pady=(12, 0))
+        row = ctk.CTkFrame(reply, fg_color="transparent")
+        row.pack(fill="x", padx=(10, 12), pady=(2, 0))
+        theme.menu(row, list(LANGUAGES), self.reply_language, self.set_reply_language, width=122,
+                   height=40, color=theme.SELECTED).pack(side="right", padx=(10, 0))
+        self.reply = theme.entry(row, height=40, border_width=0, fg_color=theme.BG, placeholder_text=tr("Escreva aqui…"))
+        self.reply.configure(font=theme.font(15))
+        self.reply.pack(side="left", fill="x", expand=True)
+        self.reply.bind("<Return>", lambda _e: self.send_reply())
+        end = ctk.CTkFrame(reply, fg_color="transparent", height=10)
+        end.pack(fill="x", padx=16)
+        self.live = LivePreview(self, self.reply, reply, end, wrap=470, fill="x", padx=18, pady=(2, 0))
+        self.reply.bind("<Key>", lambda e: e.keysym != "Return" and self.notice.configure(text=""), add="+")
+
+        self.history = ctk.CTkTextbox(page, fg_color="transparent", text_color=theme.SOFT, wrap="word",
+                                      font=theme.font(15), height=80)
+        self.history.pack(fill="both", expand=True)
+        scale = ctk.ScalingTracker.get_widget_scaling(self.root)
+        text = self.history._textbox  # colunas e letra grande: o CTkTextbox não deixa configurar
+        name_end, start = int(172 * scale), int(190 * scale)
+        text.configure(tabs=(name_end, "right", start, "left"))
+        text.tag_configure("row", lmargin2=start, rmargin=int(8 * scale), spacing1=int(7 * scale), spacing3=int(7 * scale))
+        text.tag_configure("time", foreground=theme.MUTED, font=(theme.FAMILY, -int(12 * scale)))
+        text.tag_configure("last", foreground=theme.TEXT, font=(theme.FAMILY, -int(23 * scale), "bold"))
+        self.name_font = tkfont.Font(self.root, family=theme.FAMILY, size=-int(15 * scale), weight="bold")
+        self.name_width = name_end - int(50 * scale)
+        self.empty = theme.label(self.history, tr("O que as pessoas disserem aparece aqui.\nAperte Iniciar para começar."),
+                                 16, theme.MUTED, justify="center", anchor="center")
+        self.empty.place(relx=0.5, rely=0.45, anchor="center")
         for entry in self.entries[-200:]:
             self._write(*entry)
         self.history.configure(state="disabled")
 
+    def show_tab(self, tab: str) -> None:
+        self.tab = tab
+        for name, (item, images) in self.nav.items():
+            chosen = name == tab
+            item.configure(fg_color=theme.SELECTED if chosen else "transparent", image=images[chosen],
+                           text_color=theme.TEXT if chosen else theme.SOFT, font=theme.font(15, chosen))
+        for child in self.pages.winfo_children():
+            child.destroy()
+        self.people_frame = None
+        # Ao vivo nunca é destruída: guarda o que está sendo escrito na resposta
+        if tab in pages.PAGES:
+            self.live_page.pack_forget()
+            self.pages.pack(fill="both", expand=True)
+            pages.PAGES[tab](self, self.pages)
+        else:
+            self.pages.pack_forget()
+            self.live_page.pack(fill="both", expand=True)
+            self.history.see("end")
+
+    def _fit_name(self, name: str) -> str:
+        if self.name_font.measure(name) <= self.name_width:
+            return name
+        while name and self.name_font.measure(name + "…") > self.name_width:
+            name = name[:-1]
+        return name.rstrip() + "…"
+
     def _write(self, when: str, name: str, text: str, icon: str) -> None:
-        if name:
-            color = GAME_COLOR if icon == "⚓" else self.config.color_for(name.split(" + ")[0])
-            self.history.tag_config(f"c{color}", foreground=color)
-            self.history.insert("end", f"{icon} {name}".strip(), f"c{color}")
-        self.history.insert("end", f"  {when}\n", "time")
-        self.history.insert("end", text + "\n\n")
-        self.history.see("end")
-
-    def _people_page(self) -> None:
-        self.people_frame = ctk.CTkScrollableFrame(self.pages, fg_color="transparent", height=80)
-        self.people_frame.pack(fill="both", expand=True, padx=8, pady=8)
-        theme.label(self.people_frame, tr("As pessoas aparecem aqui quando os nomes estiverem ligados.\n"
-                                          "Escolha o idioma de cada uma. Padrão é o de \"Ouvir em\".\n"
-                                          "Marque quem você NÃO quer legendar."), 12, theme.MUTED).pack(
-            fill="x", pady=(0, 8))
-        for name in self.people:
-            self._person_row(name)
-
-    def _person_row(self, name: str) -> None:
-        row = ctk.CTkFrame(self.people_frame, fg_color="transparent")
-        row.pack(fill="x", pady=3)
-        # os controles primeiro: um nome comprido não os empurra para fora
-        theme.switch(row, tr("ignorar"), self.people[name], self._save_ignored).pack(side="right")
-        menu = theme.menu(row, [DEFAULT, AUTO, *LANGUAGES], self.config["people_languages"].get(name, DEFAULT),
-                          lambda language: self.set_person_language(name, language), width=130)
-        menu.configure(fg_color=theme.SELECTED, button_color=theme.SELECTED, button_hover_color=theme.BORDER)
-        menu.pack(side="right", padx=12)
-        theme.label(row, name, 14, self.config.color_for(name), bold=True).pack(side="left", fill="x", expand=True)
-
-    def _settings_page(self) -> None:
-        box = ctk.CTkScrollableFrame(self.pages, fg_color="transparent", height=80)
-        box.pack(fill="both", expand=True, padx=6, pady=8)
-
-        def section(title):
-            theme.label(box, tr(title).upper(), 12, theme.ACCENT, bold=True).pack(fill="x", pady=(10, 4))
-
-        def toggle(text, key, after=None):
-            variable = tk.BooleanVar(value=self.config[key])
-
-            def changed():
-                self.set(key, variable.get())
-                if after:
-                    after()
-
-            theme.switch(box, tr(text), variable, changed).pack(anchor="w", pady=4)
-
-        def row(text):
-            line = ctk.CTkFrame(box, fg_color="transparent")
-            line.pack(fill="x", pady=3)
-            theme.label(line, tr(text), 13, width=190).pack(side="left")
-            return line
-
-        def slider(text, key, low, high, command):
-            line = row(text)
-            value = theme.label(line, str(self.config[key]), 13, theme.MUTED, width=34)
-            value.pack(side="right", padx=(8, 4))
-
-            def moved(v):
-                value.configure(text=str(int(v)))
-                command(int(v))
-
-            bar = ctk.CTkSlider(line, from_=low, to=high, number_of_steps=high - low, command=moved,
-                                progress_color=theme.ACCENT, button_color=theme.TEXT,
-                                button_hover_color=theme.ACCENT, fg_color=theme.BORDER)
-            bar.pack(side="left", fill="x", expand=True)
-            bar.set(self.config[key])
-
-        def buttons(*items):
-            line = ctk.CTkFrame(box, fg_color="transparent")
-            line.pack(fill="x", pady=4)
-            for text, command in items:
-                theme.button(line, tr(text), command, width=60).pack(side="left", padx=(0, 8))
-
-        section("Geral")
-        line = row("Idioma do app")
-        names = {"Português": "pt", "English": "en"}
-        language = ctk.CTkSegmentedButton(line, values=list(names), font=theme.font(13), fg_color=theme.BORDER,
-                                          command=lambda v: self.set_ui_language(names[v]),
-                                          unselected_color=theme.BORDER, selected_color=theme.SELECTED,
-                                          selected_hover_color=theme.SELECTED, text_color=theme.TEXT)
-        language.pack(side="left")
-        language.set("English" if i18n.language == "en" else "Português")
-        line = row("Chave do ClientQuery")
-        theme.entry(line, self.key, show="•", height=30, fg_color=theme.BG).pack(
-            side="left", fill="x", expand=True)
-        theme.label(box, tr("Vale a partir do próximo Iniciar."), 11, theme.MUTED, height=16).pack(fill="x")
-        toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat")
-        toggle("Chat do TeamSpeak só no histórico, sem legenda", "chat_history_only")
-        toggle("Ativar resposta rápida por atalho (Ctrl+Alt+T)", "popup", self.apply_popup)
-        toggle("Ao fechar no X, continuar em segundo plano", "tray", self.apply_tray)
-
-        section("Legenda")
-        slider("Tamanho da letra", "font_size", 11, 30, lambda v: self.set_look("font_size", v))
-        slider("Legenda some após (s)", "fade_seconds", 3, 30, lambda v: self.set("fade_seconds", v))
-        line = row("Cor do fundo")
-        self.swatch = ctk.CTkFrame(line, width=34, height=28, fg_color=self.config["background"],
-                                   border_width=1, border_color=theme.MUTED, corner_radius=6)
-        self.swatch.pack(side="left", padx=(0, 8))
-        theme.button(line, tr("Escolher"), self.choose_background, height=28).pack(side="left", padx=(0, 8))
-        theme.button(line, tr("Padrão"), lambda: self.set_background(DEFAULT_BACKGROUND), height=28).pack(side="left")
-        slider("Transparência geral (%)", "transparency", 0, 80, lambda v: self.set_look("transparency", v))
-        slider("Transparência do fundo (%)", "background_transparency", 0, 100,
-               lambda v: self.set_look("background_transparency", v))
-        toggle("Legenda sempre acima de tudo, inclusive da barra de tarefas", "above_all")
-        buttons(("Mover legenda", lambda: self.on_key("move")),
-                ("Dicionário", lambda: self.open(self.dictionary.path)),
-                ("Pasta do histórico", lambda: self.open(HOME / "historico")))
-
-        section("Chat do jogo")
-        toggle("Traduzir o chat do jogo (lê a área marcada na tela)", "game_chat", self.apply_game_chat)
-        toggle("Chat do jogo só no histórico, sem legenda", "game_history_only")
-        buttons(("Marcar área do chat", self.select_area))
-        theme.label(box, tr("Deixe o chat aberto e a legenda fora dessa área."), 11, theme.MUTED,
-                    wraplength=520).pack(fill="x")
-
-        section("Ajuda")
-        buttons(("Abrir assistente", self.open_wizard), ("Copiar registro de erro", self.copy_log))
-        buttons(("Redefinir", self.reset_settings))
-        theme.label(box, tr("Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder"),
-                    11, theme.MUTED, wraplength=520).pack(fill="x", pady=(6, 0))
+        self.empty.place_forget()
+        box = self.history._textbox
+        color = GAME_COLOR if icon == "⚓" else self.config.color_for(name.split(" + ")[0])
+        box.tag_configure(f"c{color}", foreground=color, font=self.name_font)
+        box.tag_remove("last", "1.0", "end")
+        box.insert("end", when, ("row", "time"), "\t" + self._fit_name(f"{icon} {name}".strip()), ("row", f"c{color}"),
+                   "\t", "row", text.replace("\n", " ") + "\n", ("row", "last"))
+        box.tag_raise("last")
+        box.see("end")
 
     # ---------- avisos ----------
     def _banner(self, text: str, color: str, action: str, command):
         banner = ctk.CTkFrame(self.banners, fg_color=theme.CARD, corner_radius=10, border_width=1, border_color=color)
-        self.banners.pack(fill="x", before=self.cards)
+        self.banners.pack(fill="x", pady=(0, 10), before=self.body)
         banner.pack(fill="x", pady=(6, 0))
         theme.button(banner, "✕", lambda: self.close_banner(banner), width=28, height=28).pack(side="right", padx=(0, 8), pady=6)
         theme.button(banner, action, command, height=28).pack(side="right", padx=8, pady=6)
-        theme.label(banner, text, 13, wraplength=330).pack(side="left", padx=12, pady=6)
+        theme.label(banner, text, 14, wraplength=360).pack(side="left", padx=12, pady=6)
         return banner
 
     def close_banner(self, banner) -> None:
@@ -310,7 +253,7 @@ class App:
     def update_status(self) -> None:
         color = theme.GREEN if self.listening else theme.RED
         self.dot.configure(text_color=color)
-        self.status.configure(text=self.status_text[:80])
+        self.status.configure(text=self.status_text[:140])
         if self.tray and getattr(self, "tray_color", None) != color:
             self.tray_color = color
             self.tray.set_color(color)
@@ -474,7 +417,7 @@ class App:
             return
         self.people[name] = tk.BooleanVar(value=name in self.config["ignored"])
         if self.people_frame is not None:
-            self._person_row(name)
+            pages.person(self, name)
 
     def set_person_language(self, name: str, language: str) -> None:
         chosen = {n: v for n, v in self.config["people_languages"].items() if n != name}
@@ -494,14 +437,22 @@ class App:
         self.start_button.configure(state="disabled")
         self.set_status(tr("Carregando os modelos. Na primeira vez são alguns GB de download..."))
 
+        light = self.config["light_mode"]
+        if light != self.light:  # solta os modelos do outro modo antes de carregar
+            self.recognizer = self.translator = self.pipeline = self.capture = None
+            gc.collect()
+
         def work():
             try:
                 from .engine import Offline, Recognizer, Translator
-                self.recognizer = self.recognizer or Recognizer()
-                self.translator = self.translator or Translator(Offline(self.recognizer.gpu))
+                self.recognizer = self.recognizer or Recognizer(light)
+                self.translator = self.translator or Translator(
+                    Offline(self.recognizer.gpu, light, later=light and self.config["engine"] == "google"))
+                self.light = light
                 self.post(self._loaded, None)
             except Exception as e:
                 print(f"[modelos] {type(e).__name__}: {e}")
+                self.recognizer = self.translator = None  # não mistura modelos dos dois modos
                 self.post(self._loaded, e)
 
         threading.Thread(target=work, daemon=True).start()
@@ -523,7 +474,7 @@ class App:
             return
         if self.running:
             self.stop()
-        elif self.translator is None:
+        elif self.translator is None or self.light != self.config["light_mode"]:
             self.load_models(self.start)
         else:
             self.start()
@@ -553,13 +504,27 @@ class App:
                             lambda text: self.post(self.set_names, text),
                             lambda name: self.post(self.add_person, name),
                             lambda name, text: self.on_chat(session, name, text))
+        self.capture.segmenter.light = self.light
         self.capture.segmenter.set_speed(self.config["speed"])
+        self._give_way(self.light)
         for thread in (self.pipeline, self.ts3, self.capture):
             thread.start()
         self.start_button.configure(text=tr("Parar"))
         self.apply_game_chat(False)
         if not self.recognizer.gpu:
-            self.set_names(tr("Aviso: placa NVIDIA não encontrada, vai ficar lento."))
+            self.set_names(tr("Sem placa NVIDIA.") if self.light else
+                           tr("Sem placa NVIDIA. Se ficar lento, ligue o Modo leve em Ajustes."))
+
+    @staticmethod
+    def _give_way(light: bool) -> None:
+        """No modo leve, o jogo passa na frente quando o processador está cheio."""
+        if sys.platform != "win32":
+            return
+        try:
+            import psutil
+            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if light else psutil.NORMAL_PRIORITY_CLASS)
+        except Exception as e:
+            print(f"[prioridade] {type(e).__name__}: {e}")
 
     def on_chat(self, session: int, name: str, text: str) -> None:
         """Chamado pela thread do TeamSpeak."""
@@ -588,7 +553,7 @@ class App:
             self.post(self.set_names, tr("Não consegui ler o chat do jogo: {e}", e=error))
             self.post(self.show_error)
 
-        self.game = GameChat(lambda: self.config["chat_region"], message, failed)
+        self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light)
         self.game.start()
 
     def _stop_game_chat(self) -> None:
@@ -615,8 +580,8 @@ class App:
         elif not self.config["chat_region"]:
             self.set("game_chat", False)
         self.apply_game_chat(False)
-        if self.tab == "Ajustes":
-            self.show_tab("Ajustes")
+        if self.tab == "Chat do jogo":
+            self.show_tab("Chat do jogo")
         if region:
             self.notice.configure(text=tr("Área do chat marcada."), text_color=theme.GREEN)
 
@@ -651,10 +616,9 @@ class App:
         save_history(f"{icon} {caption.name}".strip(), caption.text)
         entry = (time.strftime("%H:%M"), caption.name, caption.text, icon)
         self.entries.append(entry)
-        if self.history is not None:
-            self.history.configure(state="normal")
-            self._write(*entry)
-            self.history.configure(state="disabled")
+        self.history.configure(state="normal")
+        self._write(*entry)
+        self.history.configure(state="disabled")
         if self.wizard:
             self.wizard.caption_arrived()
 
@@ -721,10 +685,22 @@ class App:
 def fit_to_screen(root) -> float:
     """Acompanha a escala do Windows, sem deixar a janela maior que a tela."""
     wanted = root.winfo_fpixels("1i") / 96
-    scale = max(0.8, min(wanted, (root.winfo_screenheight() - 90) / 820))
+    scale = max(0.8, min(wanted, (root.winfo_screenheight() - 90) / 660, (root.winfo_screenwidth() - 20) / 900))
     ctk.set_widget_scaling(scale)
     ctk.set_window_scaling(scale)
     return scale
+
+
+def set_icon(window) -> None:
+    """Símbolo do app na janela e na barra de tarefas (Windows)."""
+    if sys.platform != "win32":
+        return
+    try:
+        path = HOME / "icone.ico"
+        icons.symbol().save(path, sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
+        window.iconbitmap(str(path))
+    except Exception as e:
+        print(f"[icone] {type(e).__name__}: {e}")
 
 
 def main() -> None:
@@ -737,6 +713,7 @@ def main() -> None:
             None, tr("O RikeTranslator já está aberto. Veja o ícone perto do relógio."), "RikeTranslator", 0x40)
         return
     try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("RikeTranslator")
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except (AttributeError, OSError):
         pass
@@ -744,6 +721,7 @@ def main() -> None:
     ctk.set_appearance_mode("dark")
     root = ctk.CTk()
     fit_to_screen(root)
+    set_icon(root)
     root.report_callback_exception = lambda kind, value, tb: sys.excepthook(kind, value, tb)
     app = App(root)
     from .hotkeys import Listener

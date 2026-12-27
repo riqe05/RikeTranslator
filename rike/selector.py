@@ -3,6 +3,7 @@ import ctypes
 import sys
 import tkinter as tk
 
+from . import theme
 from .i18n import tr
 
 
@@ -35,7 +36,7 @@ class Selector:
 
     def _press(self, event) -> None:
         self.start = (event.x_root, event.y_root, event.x, event.y)
-        self.box = self.canvas.create_rectangle(event.x, event.y, event.x, event.y, outline="#60cdff", width=3)
+        self.box = self.canvas.create_rectangle(event.x, event.y, event.x, event.y, outline=theme.ACCENT, width=3)
 
     def _drag(self, event) -> None:
         if self.box:

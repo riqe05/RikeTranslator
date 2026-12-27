@@ -33,11 +33,11 @@ class ReplyPopup:
         theme.label(row, tr("Responder em"), 13, theme.MUTED).pack(side="left")
         theme.menu(row, list(LANGUAGES), self.app.reply_language, self.app.set_reply_language, width=130).pack(
             side="left", padx=8)
-        self.entry = theme.entry(box, width=440, height=40)
+        self.entry = theme.entry(box, width=460, height=42)
         self.entry.pack(padx=14)
         self.note = theme.label(box, tr("Enter copia · Esc fecha"), 12, theme.MUTED)
         self.note.pack(fill="x", padx=16, pady=(4, 10))
-        self.live = LivePreview(self.app, self.entry, box, self.note, fill="x", padx=14, pady=(6, 0))
+        self.live = LivePreview(self.app, self.entry, box, self.note, wrap=320, fill="x", padx=18, pady=(8, 0))
         self.entry.bind("<Return>", lambda _e: self.send())
         win.bind("<Escape>", lambda _e: self.close())
         win.update_idletasks()

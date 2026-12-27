@@ -74,6 +74,6 @@ def report(config) -> str:
         lines = []
     head = [f"RikeTranslator {__version__}", f"{platform.system()} {platform.release()} ({platform.version()})",
             f"Python {platform.python_version()}", f"Placa: {gpu_name()}",
-            "Ajustes: " + ", ".join(f"{k}={config[k]}" for k in ("language", "engine", "speed", "chat", "tray")),
+            "Ajustes: " + ", ".join(f"{k}={config[k]}" for k in ("language", "engine", "speed", "light_mode", "chat", "tray")),
             "--- erros recentes ---"]
     return clean("\n".join(head + (lines or ["(nenhum)"])), config["api_key"])

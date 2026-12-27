@@ -55,6 +55,12 @@ class Wizard:
         self.body.pack(fill="both", expand=True, padx=24)
         self.show()
         win.after(250, self._raise)
+        win.after(300, self._icon)
+
+    def _icon(self) -> None:
+        from .app import set_icon
+        if self.win.winfo_exists():
+            set_icon(self.win)
 
     def _raise(self) -> None:
         if self.win.winfo_exists():
