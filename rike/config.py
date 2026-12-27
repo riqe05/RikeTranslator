@@ -26,7 +26,7 @@ DEFAULTS = {
     "ui_language": "pt", "chat": True, "popup": True, "tray": False, "wizard_done": False,
     "game_chat": False, "chat_region": None,
     "chat_history_only": False, "game_history_only": False,
-    "people_languages": {},  # nome no TeamSpeak -> idioma, só de quem não usa o padrão
+    "light_mode": False, "people_languages": {},  # nome no TeamSpeak -> idioma, só de quem não usa o padrão
 }
 
 

@@ -21,6 +21,7 @@ from .overlay import Overlay
 from .popup import ReplyPopup
 from .preview import LivePreview
 from .selector import Selector
+from .tooltip import Tooltip
 from .ts3 import Speakers, TS3Query
 from .wizard import Wizard
 
@@ -28,6 +29,15 @@ ENGINES = {"offline": "No meu PC", "google": "Google (reserva no PC)"}
 TABS = ("Histórico", "Pessoas", "Ajustes")
 DEFAULT_BACKGROUND = "#0c0d10"
 GAME_COLOR = "#f2c14e"
+HINTS = {  # explicação de cada opção da parte de cima, conforme a escolha
+    "Ouvir em": lambda v: "O app descobre o idioma a cada frase. Pode errar em frases curtas." if v == AUTO else
+                          "Idioma que as pessoas falam no TeamSpeak. Dá para mudar por pessoa na aba Pessoas.",
+    "No meu PC": "Traduz sem internet. Nada sai do computador.",
+    "Google (reserva no PC)": "Traduz as frases prontas pela internet. Alivia o PC, mas o texto é enviado ao Google.",
+    "Rápida": "Mostra a legenda mais cedo. Pode cortar frases no meio e usa mais o PC.",
+    "Equilibrada": "Meio-termo entre rapidez e tradução boa.",
+    "Precisa": "Espera a pessoa terminar de falar. Traduz melhor, mas demora mais.",
+}
 
 
 class App:
@@ -106,7 +116,10 @@ class App:
             card = ctk.CTkFrame(cards, fg_color=theme.CARD, corner_radius=10)
             card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0 if i == 2 else 5))
             theme.label(card, tr(title), 12, theme.MUTED, height=18).pack(fill="x", padx=14, pady=(8, 0))
-            theme.menu(card, values, current, command, width=150, height=28).pack(fill="x", padx=6, pady=(0, 6))
+            menu = theme.menu(card, values, current, command, width=150, height=28)
+            menu.pack(fill="x", padx=6, pady=(0, 6))
+            names = {tr(v): v for v in values}
+            Tooltip(card, lambda t=title, m=menu, n=names: tr(HINTS[t](n[m.get()]) if t in HINTS else HINTS[n[m.get()]]))
 
         self.meter = ctk.CTkProgressBar(main, height=4, fg_color=theme.CARD, progress_color=theme.ACCENT)
         self.meter.pack(fill="x", pady=(0, 8))
@@ -195,7 +208,11 @@ class App:
         def section(title):
             theme.label(box, tr(title).upper(), 12, theme.ACCENT, bold=True).pack(fill="x", pady=(10, 4))
 
-        def toggle(text, key, after=None):
+        def note(text, indent=0, pady=(0, 6)):
+            theme.label(box, tr(text), 12, theme.MUTED, wraplength=520 - indent, height=16).pack(
+                fill="x", padx=(indent, 0), pady=pady)
+
+        def toggle(text, key, hint, after=None):
             variable = tk.BooleanVar(value=self.config[key])
 
             def changed():
@@ -203,7 +220,8 @@ class App:
                 if after:
                     after()
 
-            theme.switch(box, tr(text), variable, changed).pack(anchor="w", pady=4)
+            theme.switch(box, tr(text), variable, changed).pack(anchor="w", pady=(4, 0))
+            note(hint, 44)
 
         def row(text):
             line = ctk.CTkFrame(box, fg_color="transparent")
@@ -211,7 +229,7 @@ class App:
             theme.label(line, tr(text), 13, width=190).pack(side="left")
             return line
 
-        def slider(text, key, low, high, command):
+        def slider(text, key, hint, low, high, command):
             line = row(text)
             value = theme.label(line, str(self.config[key]), 13, theme.MUTED, width=34)
             value.pack(side="right", padx=(8, 4))
@@ -225,12 +243,13 @@ class App:
                                 button_hover_color=theme.ACCENT, fg_color=theme.BORDER)
             bar.pack(side="left", fill="x", expand=True)
             bar.set(self.config[key])
+            note(hint)
 
-        def buttons(*items):
+        def button(text, hint, command):
             line = ctk.CTkFrame(box, fg_color="transparent")
             line.pack(fill="x", pady=4)
-            for text, command in items:
-                theme.button(line, tr(text), command, width=60).pack(side="left", padx=(0, 8))
+            theme.button(line, tr(text), command, width=170, height=32).pack(side="left", padx=(0, 12))
+            theme.label(line, tr(hint), 12, theme.MUTED, wraplength=350).pack(side="left", fill="x", expand=True)
 
         section("Geral")
         line = row("Idioma do app")
@@ -244,41 +263,64 @@ class App:
         line = row("Chave do ClientQuery")
         theme.entry(line, self.key, show="•", height=30, fg_color=theme.BG).pack(
             side="left", fill="x", expand=True)
-        theme.label(box, tr("Vale a partir do próximo Iniciar."), 11, theme.MUTED, height=16).pack(fill="x")
-        toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat")
-        toggle("Chat do TeamSpeak só no histórico, sem legenda", "chat_history_only")
-        toggle("Ativar resposta rápida por atalho (Ctrl+Alt+T)", "popup", self.apply_popup)
-        toggle("Ao fechar no X, continuar em segundo plano", "tray", self.apply_tray)
+        note("Liga os nomes de quem fala e o chat do TeamSpeak. Vale a partir do próximo Iniciar.")
+        toggle("Modo leve (para PCs mais fracos)", "light_mode",
+               "Pesa menos no PC e no jogo. A tradução fica mais simples e a legenda só aparece no fim da frase. "
+               "Na primeira vez baixa modelos menores. Vale a partir do próximo Iniciar.")
+        toggle("Ativar resposta rápida por atalho (Ctrl+Alt+T)", "popup",
+               "Abre uma caixinha em cima do jogo para escrever e copiar a tradução.", self.apply_popup)
+        toggle("Ao fechar no X, continuar em segundo plano", "tray",
+               "O app fica perto do relógio e continua legendando.", self.apply_tray)
+
+        section("Chat do TeamSpeak")
+        toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat",
+               "Mostra também a tradução do que as pessoas escrevem.")
+        toggle("Chat do TeamSpeak só no histórico, sem legenda", "chat_history_only",
+               "As mensagens vão para a aba Histórico e a legenda fica só para a voz.")
+
+        section("Chat do jogo")
+        toggle("Traduzir o chat do jogo", "game_chat",
+               "Lê as mensagens na área marcada da tela. Deixe o chat aberto e a legenda fora dela.", self.apply_game_chat)
+        toggle("Chat do jogo só no histórico, sem legenda", "game_history_only",
+               "As mensagens vão para a aba Histórico e a legenda fica só para a voz.")
+        button("Marcar área do chat", "Arraste o mouse em volta das mensagens do jogo.", self.select_area)
 
         section("Legenda")
-        slider("Tamanho da letra", "font_size", 11, 30, lambda v: self.set_look("font_size", v))
-        slider("Legenda some após (s)", "fade_seconds", 3, 30, lambda v: self.set("fade_seconds", v))
+        slider("Tamanho da letra", "font_size", "Aumente se estiver difícil de ler durante o jogo.", 11, 30,
+               lambda v: self.set_look("font_size", v))
+        slider("Legenda some após (s)", "fade_seconds", "Quantos segundos cada frase fica na tela.", 3, 30,
+               lambda v: self.set("fade_seconds", v))
         line = row("Cor do fundo")
         self.swatch = ctk.CTkFrame(line, width=34, height=28, fg_color=self.config["background"],
                                    border_width=1, border_color=theme.MUTED, corner_radius=6)
         self.swatch.pack(side="left", padx=(0, 8))
         theme.button(line, tr("Escolher"), self.choose_background, height=28).pack(side="left", padx=(0, 8))
         theme.button(line, tr("Padrão"), lambda: self.set_background(DEFAULT_BACKGROUND), height=28).pack(side="left")
-        slider("Transparência geral (%)", "transparency", 0, 80, lambda v: self.set_look("transparency", v))
-        slider("Transparência do fundo (%)", "background_transparency", 0, 100,
+        note("Padrão volta para o fundo escuro original.")
+        slider("Transparência geral (%)", "transparency", "Deixa a legenda inteira mais transparente, letra e fundo.",
+               0, 80, lambda v: self.set_look("transparency", v))
+        slider("Transparência do fundo (%)", "background_transparency",
+               "Só o fundo. Em 100 fica apenas o texto.", 0, 100,
                lambda v: self.set_look("background_transparency", v))
-        toggle("Legenda sempre acima de tudo, inclusive da barra de tarefas", "above_all")
-        buttons(("Mover legenda", lambda: self.on_key("move")),
-                ("Dicionário", lambda: self.open(self.dictionary.path)),
-                ("Pasta do histórico", lambda: self.open(HOME / "historico")))
+        toggle("Legenda sempre acima de tudo", "above_all",
+               "Fica por cima de todas as janelas e também da barra de tarefas.")
+        button("Mover legenda", "Arraste a legenda para outro lugar. Clique de novo para fixar.",
+               lambda: self.on_key("move"))
 
-        section("Chat do jogo")
-        toggle("Traduzir o chat do jogo (lê a área marcada na tela)", "game_chat", self.apply_game_chat)
-        toggle("Chat do jogo só no histórico, sem legenda", "game_history_only")
-        buttons(("Marcar área do chat", self.select_area))
-        theme.label(box, tr("Deixe o chat aberto e a legenda fora dessa área."), 11, theme.MUTED,
-                    wraplength=520).pack(fill="x")
+        section("Arquivos")
+        button("Dicionário", "Corrija palavras que saem erradas. Uma por linha: errado=certo.",
+               lambda: self.open(self.dictionary.path))
+        button("Pasta do histórico", "Abre as conversas traduzidas, um arquivo por dia.",
+               lambda: self.open(HOME / "historico"))
 
         section("Ajuda")
-        buttons(("Abrir assistente", self.open_wizard), ("Copiar registro de erro", self.copy_log))
-        buttons(("Redefinir", self.reset_settings))
+        button("Abrir assistente", "Refaz o passo a passo da primeira vez, com imagens.", self.open_wizard)
+        button("Copiar registro de erro", "Copia os detalhes para pedir ajuda, sem a chave nem as conversas.",
+               self.copy_log)
+        button("Redefinir", "Volta os ajustes ao padrão. Mantém a chave, o histórico e o dicionário.",
+               self.reset_settings)
         theme.label(box, tr("Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder"),
-                    11, theme.MUTED, wraplength=520).pack(fill="x", pady=(6, 0))
+                    12, theme.MUTED, wraplength=520).pack(fill="x", pady=(8, 0))
 
     # ---------- avisos ----------
     def _banner(self, text: str, color: str, action: str, command):

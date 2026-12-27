@@ -1,5 +1,5 @@
 """RikeTranslator."""
-__version__ = "2.2"
+__version__ = "2.3"
 
 import os
 import sys
