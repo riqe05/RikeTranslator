@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .i18n import tr
+
 SR = 16000
 BLOCK = SR // 10          # 100 ms
 TARGETS = ("ts3client_win64.exe", "ts3client_win32.exe")
@@ -111,10 +113,12 @@ def find_teamspeak():
 
 
 class Capture(threading.Thread):
-    def __init__(self, speakers, is_ignored, on_segment, on_status, on_level):
+    def __init__(self, speakers, is_ignored, on_segment, on_status, on_level,
+                 on_state=lambda on: None, on_error=lambda: None):
         super().__init__(daemon=True, name="audio")
         self.speakers, self.is_ignored = speakers, is_ignored
         self.on_segment, self.on_status, self.on_level = on_segment, on_status, on_level
+        self.on_state, self.on_error = on_state, on_error
         self.segmenter = Segmenter()
         self._halt = threading.Event()
 
@@ -136,11 +140,13 @@ class Capture(threading.Thread):
             try:
                 pid = find_teamspeak()
                 if pid is None:
-                    self.on_status("Abra o TeamSpeak 3. Aguardando...")
+                    self.on_state(False)
+                    self.on_status(tr("Abra o TeamSpeak 3. Aguardando..."))
                     self._halt.wait(2)
                     continue
                 with ProcessLoopback(pid) as source:
-                    self.on_status("Ouvindo o TeamSpeak.")
+                    self.on_state(True)
+                    self.on_status(tr("Ouvindo o TeamSpeak."))
                     buffer, checked = BlockBuffer(time.monotonic()), time.monotonic()
                     while not self._halt.is_set():
                         samples = source.read()
@@ -154,5 +160,7 @@ class Capture(threading.Thread):
                                 break
             except Exception as e:
                 print(f"[audio] {type(e).__name__}: {e}")
-                self.on_status(f"Falha na captura: {e}")
+                self.on_state(False)
+                self.on_status(tr("Falha na captura: {e}", e=e))
+                self.on_error()
                 self._halt.wait(3)

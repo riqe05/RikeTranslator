@@ -22,6 +22,7 @@ COLORS = ["#5ec8ff", "#ffb454", "#7ee787", "#ff7b9c", "#c8a2ff", "#f2e266", "#4f
 DEFAULTS = {
     "language": "Turco", "engine": "offline", "api_key": "", "font_size": 17, "fade_seconds": 8,
     "overlay_x": None, "overlay_bottom": None, "overlay_width": 760, "ignored": [], "colors": {}, "above_all": True, "speed": "Equilibrada", "background": "#0c0d10", "transparency": 12, "background_transparency": 0,
+    "ui_language": "pt", "chat": True, "popup": True, "tray": False, "wizard_done": False,
 }
 
 

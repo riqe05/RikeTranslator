@@ -1,184 +1,309 @@
-"""Janela principal do Rike Translator."""
+"""Janela principal do RikeTranslator."""
 import ctypes
 import os
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
-from tkinter import colorchooser, ttk
+import webbrowser
+from tkinter import colorchooser
 
-from . import __version__
+import customtkinter as ctk
+
+from . import __version__, i18n, logs, theme, update
 from .audio import Capture, Segmenter
 from .config import AUTO, HOME, LANGUAGES, Config, Dictionary, save_history
+from .i18n import tr
 from .overlay import Overlay
+from .popup import ReplyPopup
 from .ts3 import Speakers, TS3Query
+from .wizard import Wizard
 
-BG, PANEL, TEXT, MUTED, ACCENT = "#0f1115", "#181b21", "#e8eaed", "#8a919c", "#5ec8ff"
-ENGINES = {"No meu PC (sem limite)": "offline", "Google (PC de reserva)": "google"}
+ENGINES = {"offline": "No meu PC", "google": "Google (reserva no PC)"}
+TABS = ("Histórico", "Pessoas", "Ajustes")
+DEFAULT_BACKGROUND = "#0c0d10"
 
 
 class App:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root):
         self.root = root
         self.config, self.dictionary, self.speakers = Config(), Dictionary(), Speakers()
+        i18n.set_language(self.config["ui_language"])
         self.inbox: queue.SimpleQueue = queue.SimpleQueue()
         self.recognizer = self.translator = self.pipeline = self.capture = self.ts3 = None
-        self.running = self.loading = False
+        self.running = self.loading = self.listening = False
+        self.after_load: list = []
+        self.status_text, self.names_text = tr("Pronto."), ""
         self.people: dict = {}
-        self.written: set = set()
-        self.session = 0
-        root.title(f"Rike Translator {__version__}")
+        self.entries: list = []  # (hora, nome, texto, veio do chat)
+        self.session = self.chats = 0
+        self.tab = TABS[0]
+        self.reply_language = self.config["language"] if self.config["language"] in LANGUAGES else "Turco"
+        self.tray = self.wizard = self.hotkeys = None
+        self.update_found = None
+        self.main = None
+        self.key = tk.StringVar(value=self.config["api_key"])
+        self.key.trace_add("write", lambda *_: self.set("api_key", self.key.get().strip()))
+        root.title(f"RikeTranslator {__version__}")
         root.geometry("640x790")
-        root.minsize(560, 740)
-        root.configure(bg=BG)
-        self._style()
-        self._build()
+        root.minsize(600, 720)
+        root.configure(fg_color=theme.BG)
         self.overlay = Overlay(root, self.config)
-        root.protocol("WM_DELETE_WINDOW", self.close)
+        self.popup = ReplyPopup(root, self)
+        self._build()
+        root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.apply_tray()
         self._drain()
 
     # ---------- visual ----------
-    def _style(self) -> None:
-        s = ttk.Style(self.root)
-        s.theme_use("clam")
-        s.configure(".", background=BG, foreground=TEXT, fieldbackground=PANEL, bordercolor=PANEL,
-                    lightcolor=PANEL, darkcolor=PANEL, troughcolor=PANEL, font=("Segoe UI", 10))
-        s.configure("TButton", background=PANEL, padding=(14, 8), borderwidth=0)
-        s.map("TButton", background=[("active", "#252a33")])
-        s.configure("Start.TButton", background=ACCENT, foreground="#08131a", font=("Segoe UI", 11, "bold"))
-        s.map("Start.TButton", background=[("active", "#8ad8ff"), ("disabled", PANEL)])
-        s.configure("TNotebook", borderwidth=0, bordercolor=BG, lightcolor=BG, darkcolor=BG)
-        s.configure("TNotebook.Tab", background=BG, foreground=MUTED, padding=(14, 6), borderwidth=0)
-        s.map("TNotebook.Tab", background=[("selected", PANEL)], foreground=[("selected", TEXT)])
-        s.configure("TCombobox", arrowcolor=TEXT, background=PANEL)
-        s.map("TCombobox", fieldbackground=[("readonly", PANEL)], foreground=[("readonly", TEXT)])
-        s.configure("TCheckbutton", background=PANEL)
-        s.map("TCheckbutton", background=[("active", PANEL)])
-        self.root.option_add("*TCombobox*Listbox.background", PANEL)
-        self.root.option_add("*TCombobox*Listbox.foreground", TEXT)
-
-    def _label(self, parent, text="", color=TEXT, size=10, bg=BG, **kw):
-        return tk.Label(parent, text=text, fg=color, bg=bg, font=("Segoe UI", size), anchor="w", justify="left", **kw)
-
-    def _entry(self, parent, variable, **kw):
-        return tk.Entry(parent, textvariable=variable, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat",
-                        highlightthickness=0, font=("Segoe UI", 11), **kw)
-
     def _build(self) -> None:
-        top = tk.Frame(self.root, bg=BG)
-        top.pack(fill="x", padx=18, pady=(16, 8))
-        self._label(top, "Rike Translator", size=18).pack(side="left")
-        self._label(top, f"v{__version__}", MUTED, 9).pack(side="left", padx=8, pady=(8, 0))
-        self.start_button = ttk.Button(top, text="Iniciar", style="Start.TButton", command=self.toggle)
+        if self.main is not None:
+            self.main.destroy()
+        main = self.main = ctk.CTkFrame(self.root, fg_color="transparent")
+        main.pack(fill="both", expand=True, padx=24, pady=(20, 16))
+
+        top = ctk.CTkFrame(main, fg_color="transparent")
+        top.pack(fill="x")
+        self.start_button = theme.button(top, tr("Parar" if self.running else "Iniciar"), self.toggle,
+                                         primary=True, width=118, height=44)
         self.start_button.pack(side="right")
+        if self.loading:
+            self.start_button.configure(state="disabled")
+        theme.label(top, "RikeTranslator", 25, bold=True, height=30).pack(anchor="w")
+        line = ctk.CTkFrame(top, fg_color="transparent")
+        line.pack(anchor="w", fill="x")
+        theme.label(line, f"v{__version__}", 12, theme.MUTED, height=18).pack(side="left")
+        self.dot = theme.label(line, "●", 14, theme.RED, height=18)
+        self.dot.pack(side="left", padx=(8, 4))
+        self.status = theme.label(line, self.status_text, 12, theme.MUTED, height=18)
+        self.status.pack(side="left")
+        self.names_status = theme.label(main, self.names_text, 12, theme.MUTED, wraplength=580, height=18)
+        self.names_status.pack(fill="x", pady=(2, 0))
 
-        row = tk.Frame(self.root, bg=BG)
-        row.pack(fill="x", padx=18)
-        self._label(row, "Ouvir em", MUTED).pack(side="left")
-        self.language = tk.StringVar(value=self.config["language"])
-        box = ttk.Combobox(row, textvariable=self.language, values=[*LANGUAGES, AUTO], state="readonly", width=13)
-        box.pack(side="left", padx=(8, 18))
-        box.bind("<<ComboboxSelected>>", lambda _e: self.set("language", self.language.get()))
-        self._label(row, "Tradução", MUTED).pack(side="left")
-        current = next((k for k, v in ENGINES.items() if v == self.config["engine"]), next(iter(ENGINES)))
-        self.engine = tk.StringVar(value=current)
-        box = ttk.Combobox(row, textvariable=self.engine, values=list(ENGINES), state="readonly", width=23)
-        box.pack(side="left", padx=8)
-        box.bind("<<ComboboxSelected>>", lambda _e: self.set("engine", ENGINES[self.engine.get()]))
+        self.banners = ctk.CTkFrame(main, fg_color="transparent")
+        self.error_banner = self.update_banner = None
 
-        row = tk.Frame(self.root, bg=BG)
-        row.pack(fill="x", padx=18, pady=(8, 0))
-        self._label(row, "Velocidade da legenda", MUTED).pack(side="left")
-        self.speed = tk.StringVar(value=self.config["speed"])
-        box = ttk.Combobox(row, textvariable=self.speed, values=list(Segmenter.SPEEDS), state="readonly", width=13)
-        box.pack(side="left", padx=8)
-        box.bind("<<ComboboxSelected>>", lambda _e: self.set_speed())
+        cards = ctk.CTkFrame(main, fg_color="transparent")
+        cards.pack(fill="x", pady=(8, 8))
+        self.cards = cards
+        if self.update_found:
+            self.show_update(*self.update_found)
+        for i, (title, values, current, command) in enumerate((
+                ("Ouvir em", [*LANGUAGES, AUTO], self.config["language"], lambda v: self.set("language", v)),
+                ("Tradução", list(ENGINES.values()), ENGINES.get(self.config["engine"], ENGINES["offline"]),
+                 lambda v: self.set("engine", next(k for k, n in ENGINES.items() if n == v))),
+                ("Velocidade", list(Segmenter.SPEEDS), self.config["speed"], self.set_speed))):
+            cards.grid_columnconfigure(i, weight=1, uniform="cards")
+            card = ctk.CTkFrame(cards, fg_color=theme.CARD, corner_radius=10)
+            card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0 if i == 2 else 5))
+            theme.label(card, tr(title), 12, theme.MUTED, height=18).pack(fill="x", padx=14, pady=(8, 0))
+            theme.menu(card, values, current, command, width=150, height=28).pack(fill="x", padx=6, pady=(0, 6))
 
-        self.status = self._label(self.root, "Pronto.", MUTED, wraplength=590)
-        self.status.pack(fill="x", padx=18, pady=(10, 0))
-        self.names_status = self._label(self.root, "", MUTED, 9, wraplength=590)
-        self.names_status.pack(fill="x", padx=18)
-        self.meter = tk.Canvas(self.root, height=4, bg=PANEL, highlightthickness=0)
-        self.meter.pack(fill="x", padx=18, pady=8)
+        self.meter = ctk.CTkProgressBar(main, height=4, fg_color=theme.CARD, progress_color=theme.ACCENT)
+        self.meter.pack(fill="x", pady=(0, 8))
+        self.meter.set(0)
 
-        reply = tk.Frame(self.root, bg=BG)
-        reply.pack(side="bottom", fill="x", padx=18, pady=(8, 14))
-        self.reply_label = self._label(reply, "Responder: escreva em português e tecle Enter", MUTED, 9)
-        self.reply_label.pack(fill="x")
-        line = tk.Frame(reply, bg=BG)
-        line.pack(fill="x", pady=(4, 0))
-        self.reply_language = tk.StringVar(value=self.config["language"] if self.config["language"] in LANGUAGES else "Turco")
-        ttk.Combobox(line, textvariable=self.reply_language, values=list(LANGUAGES), state="readonly",
-                     width=11).pack(side="right", padx=(8, 0))
-        self.reply = tk.StringVar()
-        entry = self._entry(line, self.reply)
-        entry.pack(side="left", fill="x", expand=True, ipady=6)
-        entry.bind("<Return>", lambda _e: self.send_reply())
+        titles = {tr(t): t for t in TABS}
+        tabs = self.tabs = ctk.CTkSegmentedButton(main, values=list(titles), command=lambda v: self.show_tab(titles[v]),
+                                      height=38, corner_radius=10, font=theme.font(14, True), fg_color=theme.CARD,
+                                      unselected_color=theme.CARD, unselected_hover_color=theme.SELECTED,
+                                      selected_color=theme.SELECTED, selected_hover_color=theme.SELECTED,
+                                      text_color=theme.TEXT)
+        tabs.pack(fill="x")
 
-        tabs = ttk.Notebook(self.root)
-        tabs.pack(fill="both", expand=True, padx=18)
-        history, people, settings = (tk.Frame(tabs, bg=PANEL) for _ in range(3))
-        for frame, title in ((history, "Histórico"), (people, "Pessoas"), (settings, "Ajustes")):
-            tabs.add(frame, text=title)
-        self.history = tk.Text(history, bg=PANEL, fg=TEXT, relief="flat", wrap="word", font=("Segoe UI", 10),
-                               padx=12, pady=8, state="disabled", height=8)
-        self.history.pack(fill="both", expand=True)
-        self.people_frame = tk.Frame(people, bg=PANEL)
-        self.people_frame.pack(fill="both", expand=True, padx=12, pady=8)
-        self._label(self.people_frame, "As pessoas aparecem aqui quando os nomes estiverem ligados.\n"
-                    "Marque quem você NÃO quer legendar.", MUTED, 9, PANEL).pack(fill="x", pady=(0, 6))
-        self._settings(settings)
+        reply = ctk.CTkFrame(main, fg_color="transparent")
+        reply.pack(side="bottom", fill="x", pady=(10, 0))
+        theme.label(reply, tr("Resposta rápida: escreva em português e aperte Enter para copiar a tradução"),
+                    13, theme.SOFT, bold=True, wraplength=580).pack(fill="x")
+        row = ctk.CTkFrame(reply, fg_color="transparent")
+        row.pack(fill="x", pady=(4, 0))
+        theme.menu(row, list(LANGUAGES), self.reply_language, self.set_reply_language, width=120,
+                   height=42).pack(side="right", padx=(10, 0))
+        self.reply = theme.entry(row, height=42, placeholder_text=tr("Escreva aqui…"))
+        self.reply.pack(side="left", fill="x", expand=True)
+        self.reply.bind("<Return>", lambda _e: self.send_reply())
+        self.notice = theme.label(reply, "", 13, theme.GREEN, wraplength=580, height=20)
+        self.notice.pack(fill="x", pady=(4, 0))
 
-    def _settings(self, frame) -> None:
-        box = tk.Frame(frame, bg=PANEL)
-        box.pack(fill="both", expand=True, padx=12, pady=10)
-        self._label(box, "Chave do ClientQuery (TeamSpeak > Ferramentas > Opções > Complementos >\n"
-                    "ClientQuery > Configurações). Vale a partir do próximo Iniciar.", MUTED, 9, PANEL).pack(fill="x")
-        self.key = tk.StringVar(value=self.config["api_key"])
-        tk.Entry(box, textvariable=self.key, show="•", bg=BG, fg=TEXT, insertbackground=TEXT,
-                 relief="flat", highlightthickness=0).pack(fill="x", ipady=5, pady=(4, 10))
-        self.key.trace_add("write", lambda *_: self.set("api_key", self.key.get().strip()))
-        for text, key, low, high in (("Tamanho da letra", "font_size", 11, 30), ("Legenda some após (s)", "fade_seconds", 3, 30)):
-            row = tk.Frame(box, bg=PANEL)
-            row.pack(fill="x", pady=3)
-            self._label(row, text, bg=PANEL, width=22).pack(side="left")
-            scale = tk.Scale(row, from_=low, to=high, orient="horizontal", bg=PANEL, fg=TEXT, troughcolor=BG,
-                             highlightthickness=0, length=220, command=lambda v, k=key: self.set(k, int(v)))
-            scale.set(self.config[key])
-            scale.pack(side="left")
-        row = tk.Frame(box, bg=PANEL)
-        row.pack(fill="x", pady=(8, 0))
-        self._label(row, "Cor do fundo da legenda", bg=PANEL, width=22).pack(side="left")
-        self.swatch = tk.Frame(row, bg=self.config["background"], width=34, height=22,
-                               highlightthickness=1, highlightbackground=MUTED)
+        self.pages = ctk.CTkFrame(main, fg_color=theme.CARD, corner_radius=14)
+        self.pages.pack(fill="both", expand=True, pady=(8, 0))
+        self.show_tab(self.tab)
+        self.update_status()
+
+    def show_tab(self, tab: str) -> None:
+        self.tab = tab
+        self.tabs.set(tr(tab))
+        for child in self.pages.winfo_children():
+            child.destroy()
+        self.history = self.people_frame = None
+        {"Histórico": self._history_page, "Pessoas": self._people_page, "Ajustes": self._settings_page}[tab]()
+
+    def _history_page(self) -> None:
+        self.history = ctk.CTkTextbox(self.pages, fg_color="transparent", text_color=theme.TEXT, wrap="word",
+                                      font=theme.font(14), height=80)
+        self.history.pack(fill="both", expand=True, padx=8, pady=8)
+        self.history.tag_config("time", foreground=theme.MUTED)
+        for entry in self.entries[-200:]:
+            self._write(*entry)
+        self.history.configure(state="disabled")
+
+    def _write(self, when: str, name: str, text: str, chat: bool) -> None:
+        if name:
+            color = self.config.color_for(name.split(" + ")[0])
+            self.history.tag_config(f"c{color}", foreground=color)
+            self.history.insert("end", ("✉ " if chat else "") + name, f"c{color}")
+        self.history.insert("end", f"  {when}\n", "time")
+        self.history.insert("end", text + "\n\n")
+        self.history.see("end")
+
+    def _people_page(self) -> None:
+        self.people_frame = ctk.CTkScrollableFrame(self.pages, fg_color="transparent", height=80)
+        self.people_frame.pack(fill="both", expand=True, padx=8, pady=8)
+        theme.label(self.people_frame, tr("As pessoas aparecem aqui quando os nomes estiverem ligados.\n"
+                                          "Marque quem você NÃO quer legendar."), 12, theme.MUTED).pack(
+            fill="x", pady=(0, 8))
+        for name in self.people:
+            self._person_row(name)
+
+    def _person_row(self, name: str) -> None:
+        row = ctk.CTkFrame(self.people_frame, fg_color="transparent")
+        row.pack(fill="x", pady=3)
+        theme.label(row, name, 14, self.config.color_for(name), bold=True).pack(side="left")
+        theme.switch(row, tr("ignorar"), self.people[name], self._save_ignored).pack(side="right")
+
+    def _settings_page(self) -> None:
+        box = ctk.CTkScrollableFrame(self.pages, fg_color="transparent", height=80)
+        box.pack(fill="both", expand=True, padx=6, pady=8)
+
+        def section(title):
+            theme.label(box, tr(title).upper(), 12, theme.ACCENT, bold=True).pack(fill="x", pady=(10, 4))
+
+        def toggle(text, key, after=None):
+            variable = tk.BooleanVar(value=self.config[key])
+
+            def changed():
+                self.set(key, variable.get())
+                if after:
+                    after()
+
+            theme.switch(box, tr(text), variable, changed).pack(anchor="w", pady=4)
+
+        def row(text):
+            line = ctk.CTkFrame(box, fg_color="transparent")
+            line.pack(fill="x", pady=3)
+            theme.label(line, tr(text), 13, width=190).pack(side="left")
+            return line
+
+        def slider(text, key, low, high, command):
+            line = row(text)
+            value = theme.label(line, str(self.config[key]), 13, theme.MUTED, width=34)
+            value.pack(side="right", padx=(8, 4))
+
+            def moved(v):
+                value.configure(text=str(int(v)))
+                command(int(v))
+
+            bar = ctk.CTkSlider(line, from_=low, to=high, number_of_steps=high - low, command=moved,
+                                progress_color=theme.ACCENT, button_color=theme.TEXT,
+                                button_hover_color=theme.ACCENT, fg_color=theme.BORDER)
+            bar.pack(side="left", fill="x", expand=True)
+            bar.set(self.config[key])
+
+        def buttons(*items):
+            line = ctk.CTkFrame(box, fg_color="transparent")
+            line.pack(fill="x", pady=4)
+            for text, command in items:
+                theme.button(line, tr(text), command, width=60).pack(side="left", padx=(0, 8))
+
+        section("Geral")
+        line = row("Idioma do app")
+        names = {"Português": "pt", "English": "en"}
+        language = ctk.CTkSegmentedButton(line, values=list(names), font=theme.font(13), fg_color=theme.BORDER,
+                                          command=lambda v: self.set_ui_language(names[v]),
+                                          unselected_color=theme.BORDER, selected_color=theme.SELECTED,
+                                          selected_hover_color=theme.SELECTED, text_color=theme.TEXT)
+        language.pack(side="left")
+        language.set("English" if i18n.language == "en" else "Português")
+        line = row("Chave do ClientQuery")
+        theme.entry(line, self.key, show="•", height=30, fg_color=theme.BG).pack(
+            side="left", fill="x", expand=True)
+        theme.label(box, tr("Vale a partir do próximo Iniciar."), 11, theme.MUTED, height=16).pack(fill="x")
+        toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat")
+        toggle("Ativar resposta rápida por atalho (Ctrl+Alt+T)", "popup", self.apply_popup)
+        toggle("Ao fechar no X, continuar em segundo plano", "tray", self.apply_tray)
+
+        section("Legenda")
+        slider("Tamanho da letra", "font_size", 11, 30, lambda v: self.set_look("font_size", v))
+        slider("Legenda some após (s)", "fade_seconds", 3, 30, lambda v: self.set("fade_seconds", v))
+        line = row("Cor do fundo")
+        self.swatch = ctk.CTkFrame(line, width=34, height=28, fg_color=self.config["background"],
+                                   border_width=1, border_color=theme.MUTED, corner_radius=6)
         self.swatch.pack(side="left", padx=(0, 8))
-        ttk.Button(row, text="Escolher", command=self.choose_background).pack(side="left", padx=(0, 8))
-        ttk.Button(row, text="Padrão", command=lambda: self.set_background("#0c0d10")).pack(side="left")
-        row = tk.Frame(box, bg=PANEL)
-        row.pack(fill="x", pady=3)
-        self._label(row, "Transparência geral (%)", bg=PANEL, width=22).pack(side="left")
-        scale = tk.Scale(row, from_=0, to=80, orient="horizontal", bg=PANEL, fg=TEXT, troughcolor=BG,
-                         highlightthickness=0, length=220, command=lambda v: self.set_transparency(int(v)))
-        scale.set(self.config["transparency"])
-        scale.pack(side="left")
-        row = tk.Frame(box, bg=PANEL)
-        row.pack(fill="x", pady=3)
-        self._label(row, "Transparência do fundo (%)", bg=PANEL, width=22).pack(side="left")
-        scale = tk.Scale(row, from_=0, to=100, orient="horizontal", bg=PANEL, fg=TEXT, troughcolor=BG,
-                         highlightthickness=0, length=220,
-                         command=lambda v: self.set_transparency(int(v), "background_transparency"))
-        scale.set(self.config["background_transparency"])
-        scale.pack(side="left")
-        self.above_all = tk.BooleanVar(value=self.config["above_all"])
-        ttk.Checkbutton(box, text="Legenda sempre acima de tudo, inclusive da barra de tarefas", variable=self.above_all,
-                        command=lambda: self.set("above_all", self.above_all.get())).pack(anchor="w", pady=(8, 0))
-        row = tk.Frame(box, bg=PANEL)
-        row.pack(fill="x", pady=(10, 6))
-        for text, command in (("Mover legenda", lambda: self.on_key("move")), ("Dicionário", lambda: self.open(self.dictionary.path)),
-                              ("Pasta do histórico", lambda: self.open(HOME / "historico"))):
-            ttk.Button(row, text=text, command=command).pack(side="left", padx=(0, 8))
-        self._label(box, "Ctrl+Alt+S iniciar/parar · Ctrl+Alt+R o que ele disse? · Ctrl+Alt+H esconder · Ctrl+Alt+M mover",
-                    MUTED, 9, PANEL).pack(fill="x")
+        theme.button(line, tr("Escolher"), self.choose_background, height=28).pack(side="left", padx=(0, 8))
+        theme.button(line, tr("Padrão"), lambda: self.set_background(DEFAULT_BACKGROUND), height=28).pack(side="left")
+        slider("Transparência geral (%)", "transparency", 0, 80, lambda v: self.set_look("transparency", v))
+        slider("Transparência do fundo (%)", "background_transparency", 0, 100,
+               lambda v: self.set_look("background_transparency", v))
+        toggle("Legenda sempre acima de tudo, inclusive da barra de tarefas", "above_all")
+        buttons(("Mover legenda", lambda: self.on_key("move")),
+                ("Dicionário", lambda: self.open(self.dictionary.path)),
+                ("Pasta do histórico", lambda: self.open(HOME / "historico")))
+
+        section("Ajuda")
+        buttons(("Abrir assistente", self.open_wizard), ("Copiar registro de erro", self.copy_log))
+        theme.label(box, tr("Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder"),
+                    11, theme.MUTED, wraplength=520).pack(fill="x", pady=(6, 0))
+
+    # ---------- avisos ----------
+    def _banner(self, text: str, color: str, action: str, command):
+        banner = ctk.CTkFrame(self.banners, fg_color=theme.CARD, corner_radius=10, border_width=1, border_color=color)
+        self.banners.pack(fill="x", before=self.cards)
+        banner.pack(fill="x", pady=(6, 0))
+        theme.button(banner, "✕", lambda: self.close_banner(banner), width=28, height=28).pack(side="right", padx=(0, 8), pady=6)
+        theme.button(banner, action, command, height=28).pack(side="right", padx=8, pady=6)
+        theme.label(banner, text, 13, wraplength=330).pack(side="left", padx=12, pady=6)
+        return banner
+
+    def close_banner(self, banner) -> None:
+        if banner is self.update_banner:
+            self.update_found = None
+        banner.destroy()
+        if not self.banners.winfo_children():
+            self.banners.pack_forget()
+
+    def show_error(self) -> None:
+        if self.error_banner is None or not self.error_banner.winfo_exists():
+            self.error_banner = self._banner(tr("Algo deu errado."), theme.RED, tr("Copiar registro de erro"),
+                                             self.copy_log)
+
+    def show_update(self, version: str, url: str) -> None:
+        self.update_found = (version, url)
+        self.update_banner = self._banner(tr("Versão {v} disponível", v=version), theme.ACCENT, tr("Baixar"),
+                                          lambda: webbrowser.open(url))
+
+    def update_status(self) -> None:
+        color = theme.GREEN if self.listening else theme.RED
+        self.dot.configure(text_color=color)
+        self.status.configure(text=self.status_text[:80])
+        if self.tray and getattr(self, "tray_color", None) != color:
+            self.tray_color = color
+            self.tray.set_color(color)
+
+    def set_status(self, text: str) -> None:
+        self.status_text = text
+        self.update_status()
+
+    def set_listening(self, on: bool) -> None:
+        self.listening = on and self.running
+        self.update_status()
+
+    def set_names(self, text: str) -> None:
+        self.names_text = text
+        self.names_status.configure(text=text)
+
+    def set_level(self, level: float) -> None:
+        self.meter.set(min(1, level * 3))
 
     # ---------- ações ----------
     def set(self, key, value) -> None:
@@ -186,32 +311,86 @@ class App:
             self.config[key] = value
             self.config.save()
 
-    def set_speed(self) -> None:
-        self.set("speed", self.speed.get())
+    def set_look(self, key: str, value: int) -> None:
+        if value != self.config[key]:
+            self.set(key, value)
+            self.overlay.apply_alpha()
+            self.overlay.preview()
+
+    def set_speed(self, name: str) -> None:
+        self.set("speed", name)
         if self.capture:
-            self.capture.segmenter.set_speed(self.config["speed"])
+            self.capture.segmenter.set_speed(name)
+
+    def set_reply_language(self, name: str) -> None:
+        self.reply_language = name
+
+    def set_ui_language(self, code: str) -> None:
+        if code == i18n.language:
+            return
+        self.set("ui_language", code)
+        i18n.set_language(code)
+        self.status_text = tr("Ouvindo o TeamSpeak." if self.listening else "Parado.")
+        self.names_text = ""
+        self.popup.close()
+        if self.tray:
+            self.tray.stop()
+            self.tray = None
+            self.apply_tray()
+        self.root.after(10, self._build)
 
     def choose_background(self) -> None:
-        color = colorchooser.askcolor(self.config["background"], title="Cor do fundo da legenda", parent=self.root)[1]
+        color = colorchooser.askcolor(self.config["background"], title=tr("Cor do fundo da legenda"),
+                                      parent=self.root)[1]
         if color:
             self.set_background(color)
 
     def set_background(self, color: str) -> None:
         self.set("background", color)
-        self.swatch.configure(bg=color)
-        self.overlay.preview()
-
-    def set_transparency(self, value: int, option: str = "transparency") -> None:
-        if value == self.config[option]:
-            return  # o controle também chama isto ao ser criado
-        self.set(option, value)
-        self.overlay.apply_alpha()
+        self.swatch.configure(fg_color=color)
         self.overlay.preview()
 
     def open(self, path) -> None:
         if not path.suffix:
             path.mkdir(parents=True, exist_ok=True)
         os.startfile(path)
+
+    def copy_log(self) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append(logs.report(self.config))
+        self.notice.configure(text=tr("Registro copiado. Cole na conversa com Ctrl+V."), text_color=theme.GREEN)
+
+    def open_wizard(self) -> None:
+        if self.wizard is None:
+            self.wizard = Wizard(self)
+
+    def apply_popup(self) -> None:
+        if not self.config["popup"]:
+            self.popup.close()
+        if self.hotkeys:
+            self.hotkeys.set_enabled("reply", self.config["popup"])
+
+    def apply_tray(self) -> None:
+        if self.config["tray"] and self.tray is None:
+            try:
+                from .tray import Tray
+                self.tray_color = theme.GREEN if self.listening else theme.RED
+                self.tray = Tray(self.tray_color, lambda action: self.post(self.on_tray, action))
+            except Exception as e:
+                print(f"[bandeja] {type(e).__name__}: {e}")
+        elif not self.config["tray"] and self.tray is not None:
+            self.tray.stop()
+            self.tray = None
+
+    def on_tray(self, action: str) -> None:
+        if action == "open":
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
+        elif action == "start":
+            self.toggle()
+        else:
+            self.close()
 
     def post(self, fn, *args) -> None:
         """Único jeito de outra thread mexer na janela."""
@@ -227,55 +406,58 @@ class App:
         self.root.after(30, self._drain)
 
     def on_key(self, action: str) -> None:
+        if action == "reply":
+            if self.config["popup"]:
+                self.popup.open()
+            return
         {"start": self.toggle, "repeat": self.overlay.repeat, "hide": self.overlay.toggle_hidden,
          "move": self.overlay.toggle_moving}[action]()
-
-    def set_status(self, text: str) -> None:
-        self.status.configure(text=text)
-
-    def set_level(self, level: float) -> None:
-        self.meter.delete("all")
-        self.meter.create_rectangle(0, 0, self.meter.winfo_width() * min(1, level * 3), 4, fill=ACCENT, width=0)
 
     def add_person(self, name: str) -> None:
         if name in self.people:
             return
-        ignored = self.people[name] = tk.BooleanVar(value=name in self.config["ignored"])
-        row = tk.Frame(self.people_frame, bg=PANEL)
-        row.pack(fill="x")
-        self._label(row, name, self.config.color_for(name), 10, PANEL).pack(side="left")
-        ttk.Checkbutton(row, text="ignorar", variable=ignored, command=self._save_ignored).pack(side="right")
+        self.people[name] = tk.BooleanVar(value=name in self.config["ignored"])
+        if self.people_frame is not None:
+            self._person_row(name)
 
     def _save_ignored(self) -> None:
         unseen = [n for n in self.config["ignored"] if n not in self.people]
         self.set("ignored", unseen + [n for n, v in self.people.items() if v.get()])
 
     def load_models(self, then) -> None:
+        self.after_load.append(then)
         if self.loading:
             return
         self.loading = True
         self.start_button.configure(state="disabled")
-        self.set_status("Carregando os modelos. Na primeira vez são alguns GB de download...")
+        self.set_status(tr("Carregando os modelos. Na primeira vez são alguns GB de download..."))
 
         def work():
             try:
                 from .engine import Offline, Recognizer, Translator
                 self.recognizer = self.recognizer or Recognizer()
                 self.translator = self.translator or Translator(Offline(self.recognizer.gpu))
-                self.post(then)
+                self.post(self._loaded, None)
             except Exception as e:
                 print(f"[modelos] {type(e).__name__}: {e}")
-                self.post(self.set_status, f"Não consegui carregar os modelos: {e}")
-            self.post(self._loaded)
+                self.post(self._loaded, e)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _loaded(self) -> None:
+    def _loaded(self, error) -> None:
         self.loading = False
         self.start_button.configure(state="normal")
+        waiting, self.after_load = self.after_load, []
+        if error:
+            self.set_status(tr("Não consegui carregar os modelos: {e}", e=error))
+            self.show_error()
+            return
+        self.set_status(tr("Pronto."))
+        for then in waiting:
+            then()
 
     def toggle(self) -> None:
-        if str(self.start_button["state"]) == "disabled":
+        if self.loading:
             return
         if self.running:
             self.stop()
@@ -285,108 +467,162 @@ class App:
             self.start()
 
     def start(self) -> None:
+        if self.running:
+            return
         from .pipeline import Pipeline
         self.running = True
         self.session += 1
         session = self.session
         self.overlay.captions.clear()
-        status = lambda text: self.post(self.set_status, text)
+
+        def status(text):
+            self.post(self.set_status, text)
+
+        def failed(text):
+            self.post(self.set_status, text)
+            self.post(self.show_error)
+
         self.pipeline = Pipeline(self.config, self.speakers, self.dictionary, self.recognizer, self.translator,
-                                 lambda c: self.post(self.show_caption, session, c), status)
+                                 lambda c: self.post(self.show_caption, session, c), failed)
         self.capture = Capture(self.speakers, lambda n: n in self.config["ignored"], self.pipeline.push, status,
-                               lambda level: self.post(self.set_level, level))
+                               lambda level: self.post(self.set_level, level),
+                               lambda on: self.post(self.set_listening, on), lambda: self.post(self.show_error))
         self.ts3 = TS3Query(self.config["api_key"], self.speakers,
-                            lambda text: self.post(self.names_status.configure, {"text": text}),
-                            lambda name: self.post(self.add_person, name))
+                            lambda text: self.post(self.set_names, text),
+                            lambda name: self.post(self.add_person, name),
+                            lambda name, text: self.on_chat(session, name, text))
         self.capture.segmenter.set_speed(self.config["speed"])
         for thread in (self.pipeline, self.ts3, self.capture):
             thread.start()
-        self.start_button.configure(text="Parar")
+        self.start_button.configure(text=tr("Parar"))
         if not self.recognizer.gpu:
-            self.names_status.configure(text="Aviso: placa NVIDIA não encontrada, vai ficar lento.")
+            self.set_names(tr("Aviso: placa NVIDIA não encontrada, vai ficar lento."))
+
+    def on_chat(self, session: int, name: str, text: str) -> None:
+        """Chamado pela thread do TeamSpeak."""
+        if session == self.session and self.running and self.config["chat"] and name not in self.config["ignored"]:
+            self.pipeline.push_chat(name, text)
 
     def stop(self) -> None:
-        self.running = False
+        self.running = self.listening = False
         for thread in (self.capture, self.ts3, self.pipeline):
             thread.stop()
         self.speakers.clear()
-        self.start_button.configure(text="Iniciar")
-        self.set_status("Parado.")
+        self.start_button.configure(text=tr("Iniciar"))
+        self.set_status(tr("Parado."))
         self.set_level(0)
 
     def show_caption(self, session: int, caption) -> None:
         if not self.running or session != self.session:
             return
-        self.overlay.show(session * 100000 + caption.number, caption.name, caption.text)
+        if caption.chat:
+            self.chats += 1
+            key, shown = -1 - self.chats, caption.text
+            if len(shown) > 160:
+                shown = shown[:160].rstrip() + "…"
+        else:
+            key, shown = session * 100000 + caption.number, caption.text
+        self.overlay.show(key, caption.name, shown, caption.chat)
         if not caption.final:
             return
-        self.set_status(f"Ouvindo o TeamSpeak. Atraso: {caption.delay:.1f} s")
-        line = save_history(caption.name, caption.text)
-        self.history.configure(state="normal")
-        if caption.name:
-            tag = f"c{self.config.color_for(caption.name)}"
-            self.history.tag_configure(tag, foreground=self.config.color_for(caption.name.split(" + ")[0]))
-            self.history.insert("end", line[:11])
-            self.history.insert("end", f"{caption.name}: ", tag)
-            self.history.insert("end", caption.text + "\n")
-        else:
-            self.history.insert("end", line + "\n")
-        self.history.see("end")
-        self.history.configure(state="disabled")
+        if not caption.chat:
+            self.set_status(tr("Ouvindo o TeamSpeak. Atraso: {delay} s", delay=f"{caption.delay:.1f}"))
+        save_history(("✉ " if caption.chat else "") + caption.name, caption.text)
+        entry = (time.strftime("%H:%M"), caption.name, caption.text, caption.chat)
+        self.entries.append(entry)
+        if self.history is not None:
+            self.history.configure(state="normal")
+            self._write(*entry)
+            self.history.configure(state="disabled")
+        if self.wizard:
+            self.wizard.caption_arrived()
 
-    def send_reply(self) -> None:
-        text, language = self.reply.get().strip(), self.reply_language.get()
-        if not text:
-            return
+    def translate_reply(self, text: str, done, failed) -> None:
         if self.translator is None:
-            self.load_models(self.send_reply)
+            self.load_models(lambda: self.translate_reply(text, done, failed))
             return
+        source, target = i18n.language, LANGUAGES[self.reply_language][0]
 
         def work():
             try:
-                out = self.translator.translate(text, "pt", LANGUAGES[language][0], self.config["engine"])
-                self.post(self._copy, out)
+                out = self.translator.translate(text, source, target, self.config["engine"])
+                self.post(self._copy, out, done)
             except Exception as e:
-                self.post(self.set_status, f"Não consegui traduzir a resposta: {e}")
+                print(f"[resposta] {type(e).__name__}: {e}")
+                self.post(failed, e)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _copy(self, text: str) -> None:
+    def _copy(self, text: str, done) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
-        self.reply_label.configure(text=f"Copiado, cole no chat com Ctrl+V: {text}", fg=ACCENT, wraplength=590)
-        self.reply.set("")
+        done(text)
+
+    def send_reply(self) -> None:
+        text = self.reply.get().strip()
+        if not text:
+            return
+        self.notice.configure(text=tr("Traduzindo..."), text_color=theme.MUTED)
+
+        def done(out):
+            self.notice.configure(text=f"{tr('Copiado! Cole no chat com Ctrl+V')}  ({out})", text_color=theme.GREEN)
+            self.reply.delete(0, "end")
+
+        def failed(error):
+            self.notice.configure(text=tr("Não consegui traduzir a resposta: {e}", e=error), text_color=theme.RED)
+
+        self.translate_reply(text, done, failed)
+
+    def on_close(self) -> None:
+        if self.config["tray"] and self.tray is not None:
+            self.root.withdraw()
+        else:
+            self.close()
 
     def close(self) -> None:
         if self.running:
             self.stop()
+        if self.tray:
+            self.tray.stop()
         self.config.save()
         self.root.destroy()
 
 
+def fit_to_screen(root) -> float:
+    """Acompanha a escala do Windows, sem deixar a janela maior que a tela."""
+    wanted = root.winfo_fpixels("1i") / 96
+    scale = max(0.8, min(wanted, (root.winfo_screenheight() - 90) / 820))
+    ctk.set_widget_scaling(scale)
+    ctk.set_window_scaling(scale)
+    return scale
+
+
 def main() -> None:
-    if sys.stdout is None or sys.stderr is None:  # aberto pelo pythonw: grava um log
-        sys.stdout = sys.stderr = open(HOME / "rike.log", "w", encoding="utf-8", buffering=1)
+    logs.setup()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW(None, False, "RikeTranslator")
     if ctypes.get_last_error() == 183:
-        ctypes.windll.user32.MessageBoxW(None, "O Rike Translator já está aberto.", "Rike Translator", 0x40)
+        i18n.set_language(Config()["ui_language"])
+        ctypes.windll.user32.MessageBoxW(
+            None, tr("O RikeTranslator já está aberto. Veja o ícone perto do relógio."), "RikeTranslator", 0x40)
         return
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except (AttributeError, OSError):
         pass
-    root = tk.Tk()
+    ctk.deactivate_automatic_dpi_awareness()
+    ctk.set_appearance_mode("dark")
+    root = ctk.CTk()
+    fit_to_screen(root)
+    root.report_callback_exception = lambda kind, value, tb: sys.excepthook(kind, value, tb)
     app = App(root)
-    root.update_idletasks()
-    try:  # barra de título escura
-        handle = ctypes.windll.user32.GetAncestor(root.winfo_id(), 2)
-        on = ctypes.c_int(1)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, 20, ctypes.byref(on), 4)
-    except OSError:
-        pass
-    from . import hotkeys
-    hotkeys.listen(lambda action: app.post(app.on_key, action))
+    from .hotkeys import Listener
+    app.hotkeys = Listener(lambda action: app.post(app.on_key, action),
+                           () if app.config["popup"] else ("reply",))
+    app.hotkeys.start()
+    update.check(__version__, lambda version, url: app.post(app.show_update, version, url))
+    if not app.config["wizard_done"]:
+        root.after(600, app.open_wizard)
     root.mainloop()
     os._exit(0)
 

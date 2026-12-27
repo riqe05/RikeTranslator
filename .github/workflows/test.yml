@@ -1,0 +1,35 @@
+name: Testes no Windows
+on:
+  push:
+    branches: ["teste-*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python tests/test_logic.py
+      - run: python tests/test_ui.py
+      - name: Abrir o app como o usuário abre
+        shell: pwsh
+        run: |
+          $env:RIKE_DIR = "$env:RUNNER_TEMP\rike"
+          $p = Start-Process pythonw -ArgumentList "-m","rike.launch" -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { Write-Host "o app fechou sozinho"; if (Test-Path "$env:RIKE_DIR\rike.log") { Get-Content "$env:RIKE_DIR\rike.log" }; exit 1 }
+          if (Test-Path "$env:RIKE_DIR\rike.log") { Get-Content "$env:RIKE_DIR\rike.log"; if (Select-String -Path "$env:RIKE_DIR\rike.log" -Pattern "Traceback|Error" -Quiet) { Stop-Process $p; exit 1 } }
+          Write-Host "APP ABERTO SEM ERROS"
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas
+          path: shots/

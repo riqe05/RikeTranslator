@@ -1,0 +1,90 @@
+"""Textos do app em português (padrão) e inglês. A chave é sempre o texto em português."""
+
+language = "pt"
+
+EN = {
+    "Turco": "Turkish", "Inglês": "English", "Russo": "Russian", "Espanhol": "Spanish", "Alemão": "German",
+    "Polonês": "Polish", "Árabe": "Arabic", "Francês": "French", "Italiano": "Italian", "Automático": "Automatic",
+    "No meu PC": "On my PC", "Google (reserva no PC)": "Google (PC as backup)",
+    "Rápida": "Fast", "Equilibrada": "Balanced", "Precisa": "Accurate",
+    "Iniciar": "Start", "Parar": "Stop", "Ouvir em": "Listen in", "Tradução": "Translation", "Velocidade": "Speed",
+    "Histórico": "History", "Pessoas": "People", "Ajustes": "Settings",
+    "Parado.": "Stopped.", "Pronto.": "Ready.",
+    "Ouvindo o TeamSpeak.": "Listening to TeamSpeak.",
+    "Ouvindo o TeamSpeak. Atraso: {delay} s": "Listening to TeamSpeak. Delay: {delay} s",
+    "Abra o TeamSpeak 3. Aguardando...": "Open TeamSpeak 3. Waiting...",
+    "Falha na captura: {e}": "Capture failed: {e}",
+    "Falha ao traduzir: {e}": "Translation failed: {e}",
+    "Carregando os modelos. Na primeira vez são alguns GB de download...":
+        "Loading the models. The first time downloads a few GB...",
+    "Não consegui carregar os modelos: {e}": "Could not load the models: {e}",
+    "Aviso: placa NVIDIA não encontrada, vai ficar lento.": "Warning: no NVIDIA card found, it will be slow.",
+    "Nomes e chat desligados: falta a chave do ClientQuery (Ajustes).":
+        "Names and chat are off: the ClientQuery key is missing (Settings).",
+    "O TeamSpeak recusou a chave do ClientQuery. Confira em Ajustes.":
+        "TeamSpeak refused the ClientQuery key. Check it in Settings.",
+    "Sem nomes: ative o plugin ClientQuery no TeamSpeak. Tentando de novo...":
+        "No names: enable the ClientQuery plugin in TeamSpeak. Retrying...",
+    "Conectado ao TeamSpeak: mostrando os nomes.": "Connected to TeamSpeak: showing names.",
+    "Resposta rápida: escreva em português e aperte Enter para copiar a tradução":
+        "Quick reply: type in English and press Enter to copy the translation",
+    "Escreva aqui…": "Type here…",
+    "Copiado! Cole no chat com Ctrl+V": "Copied! Paste it in the chat with Ctrl+V",
+    "Não consegui traduzir a resposta: {e}": "Could not translate the reply: {e}",
+    "Traduzindo...": "Translating...",
+    "As pessoas aparecem aqui quando os nomes estiverem ligados.\nMarque quem você NÃO quer legendar.":
+        "People show up here when names are on.\nSelect who you do NOT want captioned.",
+    "ignorar": "ignore",
+    "Geral": "General", "Legenda": "Captions", "Ajuda": "Help",
+    "Idioma do app": "App language",
+    "Chave do ClientQuery": "ClientQuery key",
+    "Vale a partir do próximo Iniciar.": "Applies the next time you press Start.",
+    "Traduzir o chat do TeamSpeak (canal e privado)": "Translate TeamSpeak chat (channel and private)",
+    "Ativar resposta rápida por atalho (Ctrl+Alt+T)": "Enable quick reply hotkey (Ctrl+Alt+T)",
+    "Ao fechar no X, continuar em segundo plano": "Keep running in the background when closed with X",
+    "Tamanho da letra": "Font size", "Legenda some após (s)": "Caption disappears after (s)",
+    "Cor do fundo": "Background color", "Escolher": "Choose", "Padrão": "Default",
+    "Cor do fundo da legenda": "Caption background color",
+    "Transparência geral (%)": "Overall transparency (%)", "Transparência do fundo (%)": "Background transparency (%)",
+    "Legenda sempre acima de tudo, inclusive da barra de tarefas": "Keep captions above everything, taskbar included",
+    "Mover legenda": "Move captions", "Dicionário": "Dictionary", "Pasta do histórico": "History folder",
+    "Abrir assistente": "Open setup assistant", "Copiar registro de erro": "Copy error log",
+    "Registro copiado. Cole na conversa com Ctrl+V.": "Log copied. Paste it with Ctrl+V.",
+    "Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder":
+        "Hotkeys: Ctrl+Alt+S start/stop · R what did they say? · H hide · M move · T reply",
+    "Algo deu errado.": "Something went wrong.",
+    "Versão {v} disponível": "Version {v} is available", "Baixar": "Download",
+    "Arraste para mover. Use a roda do mouse para a largura.": "Drag to move. Use the mouse wheel for width.",
+    "Exemplo": "Example", "Assim vai ficar a legenda.": "This is how captions will look.",
+    "Responder em": "Reply in", "Enter copia · Esc fecha": "Enter copies · Esc closes",
+    "Abrir": "Open", "Iniciar/Parar": "Start/Stop", "Sair": "Quit",
+    "O RikeTranslator já está aberto. Veja o ícone perto do relógio.":
+        "RikeTranslator is already running. Check the icon near the clock.",
+    # assistente
+    "Assistente de primeira vez": "Setup assistant", "Passo {n} de 3": "Step {n} of 3",
+    "1. Abra o TeamSpeak 3": "1. Open TeamSpeak 3", "TeamSpeak encontrado.": "TeamSpeak found.",
+    "TeamSpeak não encontrado. Abra o programa.": "TeamSpeak not found. Open it.",
+    "2. Copie a chave do ClientQuery": "2. Copy the ClientQuery key",
+    "No TeamSpeak, siga o caminho do desenho e cole a chave abaixo.":
+        "In TeamSpeak, follow the picture and paste the key below.",
+    "Testar chave": "Test key", "Chave aceita.": "Key accepted.", "Chave recusada.": "Key refused.",
+    "Não consegui falar com o ClientQuery. Ele está ativado?": "Could not reach ClientQuery. Is it enabled?",
+    "Cole a chave primeiro.": "Paste the key first.",
+    "3. Teste a legenda": "3. Test the captions",
+    "Aperte Iniciar e peça para alguém falar no seu canal.": "Press Start and ask someone to talk in your channel.",
+    "Funcionou! A legenda apareceu.": "It works! A caption showed up.",
+    "Voltar": "Back", "Avançar": "Next", "Concluir": "Finish", "Pular": "Skip",
+    "Ferramentas": "Tools", "Opções": "Options", "Complementos": "Addons", "Configurações": "Settings",
+    "Chave de API": "API Key",
+}
+
+
+def set_language(code: str) -> None:
+    global language
+    language = code if code in ("pt", "en") else "pt"
+
+
+def tr(text: str, **values) -> str:
+    if language == "en":
+        text = EN.get(text, text)
+    return text.format(**values) if values else text

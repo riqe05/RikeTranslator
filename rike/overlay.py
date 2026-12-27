@@ -5,6 +5,7 @@ import time
 import tkinter as tk
 from tkinter import font as tkfont
 
+from .i18n import tr
 from .layout import darken, is_light, key_color, layout
 
 PAD = 14
@@ -60,10 +61,11 @@ class Overlay:
         for window in (self.back, self.win):
             window.geometry(f"{width}x{height}+{x}+{bottom - height}")
 
-    def show(self, number: int, name: str, text: str) -> None:
+    def show(self, number: int, name: str, text: str, chat: bool = False) -> None:
         self.captions.pop(-1, None)  # tira o exemplo
-        self.captions[number] = (name, self.config.color_for(name.split(" + ")[0]), text)
-        for old in sorted(self.captions)[:-3]:
+        color = self.config.color_for(name.split(" + ")[0])
+        self.captions[number] = (f"✉ {name}" if chat else name, color, text)
+        for old in list(self.captions)[:-3]:  # na ordem em que chegaram
             del self.captions[old]
         self.until = time.monotonic() + self.config["fade_seconds"]
         self.draw()
@@ -78,7 +80,7 @@ class Overlay:
     def preview(self) -> None:
         """Mostra a legenda por alguns segundos para conferir a aparência."""
         if not self.captions:
-            self.captions[-1] = ("Exemplo", "#5ec8ff", "Assim vai ficar a legenda.")
+            self.captions[-1] = (tr("Exemplo"), "#5ec8ff", tr("Assim vai ficar a legenda."))
         self.repeat()
 
     def toggle_hidden(self) -> None:
@@ -99,9 +101,9 @@ class Overlay:
         size = self.config["font_size"]
         normal = tkfont.Font(family="Segoe UI", size=size)
         bold = tkfont.Font(family="Segoe UI", size=size, weight="bold")
-        items = [self.captions[k] for k in sorted(self.captions)]
+        items = list(self.captions.values())
         if self.moving:  # o aviso indica o modo, sem borda
-            items = [("Rike", "#5ec8ff", "Arraste para mover. Use a roda do mouse para a largura.")]
+            items = [("Rike", "#5ec8ff", tr("Arraste para mover. Use a roda do mouse para a largura."))]
         rows = layout(items, self.config["overlay_width"] - 2 * PAD, normal.measure, bold.measure)
         line = normal.metrics("linespace")
         self.canvas.delete("all")
