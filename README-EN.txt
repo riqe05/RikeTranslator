@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 2.2
+﻿RIKETRANSLATOR 3.0
 
 In the app, switch to English in "Ajustes" (Settings) > "Idioma do app".
 In English mode, captions are translated into English and you reply in English.
@@ -14,14 +14,19 @@ No reinstall needed. Open "RikeTranslator.bat"; the first time it installs the
 new components (internet required).
 
 Language per person
-In the People tab, pick the language of anyone speaking a different one.
+In People, pick the language of anyone speaking a different one.
 "Default" uses the main listening language.
 
 Game chat (SeaBattles)
-Settings > Game chat > "Select chat area" and drag around the messages.
+Game chat > "Select chat area" and drag around the messages.
 Then press Start. Keep the chat open and the captions outside that area.
 Reads English, Spanish and Turkish; screen images are never sent online.
-To keep chats out of the captions, turn on "history only" in Settings (per chat).
+To keep chats out of the captions, turn on "History only" (one switch per chat).
+
+Slower PC
+Settings > Light mode. Uses smaller models (another download the first time) and
+is lighter on the game. Translation is simpler and captions show when the
+sentence ends.
 
 Hotkeys: Ctrl+Alt+S start/stop, Ctrl+Alt+R "what did they say?",
          Ctrl+Alt+H hide, Ctrl+Alt+M move the captions,

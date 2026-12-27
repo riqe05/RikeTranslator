@@ -5,15 +5,16 @@ os.environ["RIKE_DIR"] = tempfile.mkdtemp()
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import customtkinter as ctk
-from rike.app import App, fit_to_screen
+from rike.app import App, fit_to_screen, set_icon
 from rike.pipeline import Caption
+from rike.tooltip import Tooltip
 
 SHOTS = ROOT / "shots"; SHOTS.mkdir(exist_ok=True)
 if sys.platform == "win32":
     import ctypes
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
 ctk.deactivate_automatic_dpi_awareness(); ctk.set_appearance_mode("dark")
-root = ctk.CTk(); fit_to_screen(root)
+root = ctk.CTk(); fit_to_screen(root); set_icon(root)
 errors = []
 root.report_callback_exception = lambda kind, value, tb: errors.append(repr(value))
 app = App(root)
@@ -31,26 +32,27 @@ def steps():
     root.geometry("+0+0")
     for name in ("Mehmet", "Veli"): app.add_person(name)
     app.running = True; app.set_listening(True); app.set_status("Ouvindo o TeamSpeak. Atraso: 0.5 s")
-    app.config["overlay_x"], app.config["overlay_bottom"] = 660, 420
+    app.config["overlay_x"], app.config["overlay_bottom"] = 300, root.winfo_screenheight() - 60
     app.config["overlay_width"] = 620
     app.show_caption(0, Caption(1, "Mehmet", "Vamos pelo lado direito, eles estão no ponto B agora.", True, .4))
     app.show_caption(0, Caption(2, "Veli", "Espera, estou sem munição.", True, .5))
     app.show_caption(0, Caption(0, "Mehmet", "Mensagem do chat: vou na frente.", True, 0, True))
     shot("1-historico"); o = app.overlay; print("legenda", o.win.winfo_height(), o.win.winfo_reqheight(), o.back.winfo_height(), o.canvas.bbox("all"))
     app.add_person("Um apelido bem comprido de TeamSpeak ~ [TR] ~ Kaptan"); app.set_person_language("Veli", "Espanhol")
-    app.show_tab("Pessoas"); shot("2-pessoas")
+    app.reply.insert(0, "rascunho"); app.show_tab("Pessoas"); shot("2-pessoas"); app.show_tab("Ao vivo")
+    assert app.reply.get() == "rascunho"; app.reply.delete(0, "end")  # trocar de tela não apaga a resposta
     assert app.config["people_languages"] == {"Veli": "Espanhol"}
     app.set_person_language("Mehmet", "Russo"); app.set_person_language("Mehmet", "Padrão")
     assert app.config["people_languages"] == {"Veli": "Espanhol"}
-    app.show_tab("Ajustes"); shot("3-ajustes")
-    app.set_look("background_transparency", 50); app.set_background("#203040")
-    app.show_update("2.1", "https://github.com/riqe05/RikeTranslator/releases"); app.show_error(); shot("4-avisos")
+    app.show_tab("Ajustes"); shot("3-ajustes"); app.show_tab("Legenda"); shot("19-legenda"); app.show_tab("Chat do jogo"); shot("20-chat")
+    app.set_look("background_transparency", 50); app.show_tab("Legenda"); app.set_background("#203040"); app.show_tab("Ao vivo")
+    app.show_update("9.9", "https://github.com/riqe05/RikeTranslator/releases"); app.show_error(); shot("4-avisos")
     app.close_banner(app.error_banner); app.close_banner(app.update_banner)
     app.running = False
     app.on_key("reply"); shot("5-caixinha"); app.popup.close()
     class Fake:
         def translate(self, text, a, b, engine, final=True): return f"{a}>{b}:{text}"
-    app.translator = Fake(); app.show_tab("Histórico")
+    app.translator = Fake(); app.show_tab("Ao vivo")
     app.reply.insert(0, "vou pelo meio"); app.send_reply()
     for _ in range(20): root.update(); time.sleep(.05)
     assert root.clipboard_get() == "pt>tr:vou pelo meio", root.clipboard_get()
@@ -67,7 +69,7 @@ def steps():
     picked = []; menu = theme.menu(root, ["Turco", "Russo"], "Turco", picked.append)
     menu._dropdown_callback("Russo"); assert not picked and menu.get() == "Turco"  # sem clique, ignora
     menu.opened = True; menu._dropdown_callback("Russo"); assert picked == ["Russo"]; menu.destroy()
-    app.translator = Fake(); app.show_tab("Histórico")
+    app.translator = Fake(); app.show_tab("Ao vivo")
     app.reply.focus_force(); app.reply.insert(0, "precisamos de ajuda na ilha"); app.live.refresh()
     app.on_key("reply"); app.popup.entry.insert(0, "precisamos de ajuda na ilha"); app.popup.live.refresh()
     for _ in range(30): root.update(); time.sleep(.05)
@@ -122,7 +124,16 @@ def steps():
     assert (c["font_size"], c["language"], c["ignored"], c["api_key"], c["wizard_done"]) == (17, "Turco", [], "CHAVE", True)
     assert app.reply_language == "Turco" and not app.people["Veli"].get()
     assert c["chat_region"] is None and not c["game_chat"] and not c["chat_history_only"]
-    [w for w in app.pages.winfo_children()[0].winfo_children() if w.winfo_class() == "Canvas"][0].yview_moveto(1); shot("18-redefinido")
+    app.show_tab("Ajustes")
+    shot("18-redefinido")
+    # modo leve: trocar pede outros modelos no próximo Iniciar
+    asked = []; app.load_models = lambda then: asked.append(app.config["light_mode"]); app.translator = Fake()
+    app.start = lambda: asked.append("start")
+    app.set("light_mode", True); app.toggle(); app.set("light_mode", False); app.toggle()
+    assert asked == [True, "start"], asked
+    del app.load_models, app.start
+    for _ in range(250): app._write("12:00", "Mehmet", "x", "")
+    tip = Tooltip(app.start_button, lambda: "Balão"); tip.show(); root.update(); assert tip.win.winfo_ismapped(); tip.hide()
     app.set_ui_language("en")
     for _ in range(10): root.update(); time.sleep(.05)
     shot("12-english"); app.show_tab("Ajustes"); shot("13-english-settings")

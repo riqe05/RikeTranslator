@@ -47,6 +47,12 @@ p.push_chat("Mehmet", "selam"); time.sleep(.3)
 c["ui_language"] = "en"; p.push_chat("Mehmet", "selam"); time.sleep(.3); p.stop(); p.join(2)
 assert [x.text for x in caps] == ["[tur_Latn>por_Latn]selam", "[tur_Latn>eng_Latn]selam"] and caps[0].chat, caps
 
+# modo leve: sem prévias, e as frases prontas continuam saindo
+for light in (False, True):
+    seg_ = Segmenter(); seg_.light = light; seg_.set_speed("Rápida")
+    loud = np.full(BLOCK, .3, "float32"); quiet = np.zeros(BLOCK, "float32")
+    got_ = [x for i in range(40) for x in seg_.feed(loud if i < 30 else quiet, i / 10)]
+    assert [x.final for x in got_].count(True) == 1 and any(not x.final for x in got_) is not light, (light, got_)
 # idioma de cada pessoa
 from types import SimpleNamespace as NS
 c = Config(); c["ui_language"] = "pt"; c["people_languages"] = {"Ana": "Espanhol", "Ivan": "Automático"}; asked = []
@@ -77,10 +83,19 @@ assert c["api_key"] not in report and "segredo" not in report and str(pathlib.Pa
 missing = []
 for path in (ROOT / "rike").glob("*.py"):
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("tr", "toggle", "row", "section", "slider"):
-            for a in node.args[:1]:
-                if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value and a.value not in i18n.EN:
+        if isinstance(node, ast.Call):
+            called = getattr(node.func, "id", "") or getattr(node.func, "attr", "")
+            args = node.args[:1] if called == "tr" else node.args if path.name == "pages.py" and called in (
+                "Form", "section", "note", "toggle", "row", "slider", "button") else []
+            for a in args:
+                if isinstance(a, ast.Constant) and isinstance(a.value, str) and not a.value.replace("_", "").islower() | (not a.value):
+                    if a.value not in i18n.EN: missing.append((path.name, a.value))
+                elif isinstance(a, ast.Constant) and isinstance(a.value, str) and " " in a.value and a.value not in i18n.EN:
                     missing.append((path.name, a.value))
+from rike.app import HINTS
+for hint in HINTS.values():
+    for text in ([hint] if isinstance(hint, str) else [hint("Automático"), hint("Turco")]):
+        if text not in i18n.EN: missing.append(text)
 from rike.app import ENGINES, TABS
 for text in [*Segmenter.SPEEDS, *ENGINES.values(), *TABS]:
     if text not in i18n.EN: missing.append(text)

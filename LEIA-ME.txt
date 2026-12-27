@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 2.2
+﻿RIKETRANSLATOR 3.0
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -11,14 +11,18 @@ Não precisa reinstalar. Abra "RikeTranslator.bat"; na primeira vez ele instala
 os componentes novos (precisa de internet).
 
 Idioma de cada pessoa
-Na aba Pessoas, escolha o idioma de quem fala outra língua no mesmo canal.
+Em Pessoas, escolha o idioma de quem fala outra língua no mesmo canal.
 "Padrão" usa o idioma de "Ouvir em".
 
 Chat do jogo (SeaBattles)
-Ajustes > Chat do jogo > "Marcar área do chat" e arraste em volta das mensagens.
+Chat do jogo > "Marcar área do chat" e arraste em volta das mensagens.
 Depois é só Iniciar. O chat precisa ficar aberto e a legenda fora dessa área.
 Lê inglês, espanhol e turco, sem enviar imagens para a internet.
-Para não ocupar a legenda, ligue "só no histórico" nos Ajustes (vale por chat).
+Para não ocupar a legenda, ligue "Só no histórico" (tem uma chave para cada chat).
+
+PC mais fraco
+Ajustes > Modo leve. Usa modelos menores (outro download na primeira vez) e pesa
+menos no jogo. A tradução fica mais simples e a legenda sai no fim da frase.
 
 Atalhos: Ctrl+Alt+S iniciar/parar, Ctrl+Alt+R o que ele disse?,
          Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda,
@@ -44,6 +48,7 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.0 - visual novo com menu lateral; Modo leve para PCs mais fracos; explicação de cada opção
 2.2 - idioma de cada pessoa; chat do jogo: mensagens de moderadores e nicks citados na mensagem
 2.1 - chats só no histórico, sem legenda (opcional)
 2.0 - visual novo; inglês; chat do TS; resposta por atalho; bandeja; assistente; status; registro de erro; aviso de versão

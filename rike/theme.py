@@ -1,14 +1,14 @@
-"""Cores e peças do visual "Grafite"."""
+"""Cores e peças do visual "Painel lateral"."""
 import sys
 
 import customtkinter as ctk
 
 from .i18n import tr
 
-BG, CARD, SELECTED, BORDER = "#16181d", "#20232a", "#333844", "#3a4050"
-TEXT, MUTED, SOFT = "#eef0f4", "#9aa1ad", "#c3c9d3"
-ACCENT, ACCENT_HOVER, ON_ACCENT = "#60cdff", "#8bd9ff", "#06222e"
-GREEN, RED = "#6ddc8b", "#ff6b6b"
+BG, SIDE, CARD, SELECTED, BORDER = "#121314", "#191b1d", "#1f2123", "#2b2e31", "#3a3e42"
+TEXT, MUTED, SOFT = "#f2f1ee", "#a3a5a4", "#c9cac7"
+ACCENT, ACCENT_HOVER, ON_ACCENT = "#ff9a62", "#ffb489", "#2b1206"
+GREEN, RED = "#79d995", "#ff6b6b"
 FAMILY = "Segoe UI"
 
 
@@ -51,13 +51,14 @@ class Menu(ctk.CTkOptionMenu):
             super()._dropdown_callback(value)
 
 
-def menu(parent, values, current, on_change, **kw):
+def menu(parent, values, current, on_change, color=CARD, **kw):
     """Lista de opções que mostra o texto traduzido e devolve o valor guardado."""
     names = {tr(v): v for v in values}
-    kw.setdefault("height", 30)
+    kw.setdefault("height", 32)
+    kw.setdefault("font", font(14))
     widget = Menu(parent, values=list(names), command=lambda shown: on_change(names[shown]),
-                  corner_radius=8, font=font(14), dropdown_font=font(13), fg_color=CARD,
-                  button_color=CARD, button_hover_color=SELECTED, text_color=TEXT,
+                  corner_radius=8, dropdown_font=font(13), fg_color=color,
+                  button_color=color, button_hover_color=BORDER if color == SELECTED else SELECTED, text_color=TEXT,
                   dropdown_fg_color=CARD, dropdown_hover_color=SELECTED, dropdown_text_color=TEXT,
                   dynamic_resizing=False, **kw)
     widget.set(tr(current))
@@ -66,10 +67,11 @@ def menu(parent, values, current, on_change, **kw):
 
 def entry(parent, variable=None, **kw):
     kw.setdefault("fg_color", CARD)
+    kw.setdefault("border_width", 1)
     return ctk.CTkEntry(parent, textvariable=variable, corner_radius=10, border_color=BORDER,
-                        border_width=1, text_color=TEXT, placeholder_text_color=MUTED, font=font(14), **kw)
+                        text_color=TEXT, placeholder_text_color=MUTED, font=font(14), **kw)
 
 
 def switch(parent, text, variable, command):
-    return ctk.CTkSwitch(parent, text=text, variable=variable, command=command, font=font(13), text_color=TEXT,
+    return ctk.CTkSwitch(parent, text=text, variable=variable, command=command, font=font(14), text_color=TEXT,
                          progress_color=ACCENT, button_color=TEXT, button_hover_color=SOFT, fg_color=BORDER)
