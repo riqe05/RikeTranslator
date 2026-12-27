@@ -2,7 +2,7 @@ name: Publicar versão
 on:
   push:
     branches: [main]
-    paths: ["rike/__init__.py"]
+    paths: ["rike/**"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,13 +17,19 @@ jobs:
         run: |
           version=$(sed -n 's/^__version__ *= *"\([^"]*\)".*/\1/p' rike/__init__.py)
           test -n "$version"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+          exists=no
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then exists=yes; fi
+          # versão que já existe só tem o zip trocado se o commit pedir
+          if [ $exists = yes ] && ! git log -1 --format=%B | grep -qF "[atualizar zip]"; then
             echo "v$version já existe, nada a fazer"; exit 0
           fi
           folder="RikeTranslator v$version"
           mkdir -p "dist/$folder"
           cp -r rike *.bat *.txt "dist/$folder/"
           (cd dist && zip -qr "RikeTranslator-v$version.zip" "$folder")
+          if [ $exists = yes ]; then
+            gh release upload "v$version" "dist/RikeTranslator-v$version.zip" --clobber; exit 0
+          fi
           gh release create "v$version" "dist/RikeTranslator-v$version.zip" \
             --title "RikeTranslator $version" --target "$GITHUB_SHA" \
             --notes "Baixe o arquivo RikeTranslator-v$version.zip, extraia e abra \"Rike Translator.bat\"."

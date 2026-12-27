@@ -53,13 +53,15 @@ def steps():
     app.on_key("reply"); app.popup.entry.insert(0, "boa"); app.popup.send()
     for _ in range(40): root.update(); time.sleep(.05)
     assert app.popup.win is None and root.clipboard_get() == "pt>tr:boa"
-    app.open_wizard(); app.wizard.win.geometry("+660+0"); shot("7-assistente-1")
-    app.wizard.forward(); shot("8-assistente-2")
-    app.wizard.forward(); shot("9-assistente-3"); app.wizard.caption_arrived(); app.wizard.forward()
+    app.open_wizard(); app.wizard.win.geometry("+250+0"); shot("7-assistente-1")
+    for n in (8, 9, 10, 11):
+        app.wizard.forward(); shot(f"{n}-assistente-{n - 6}")
+    app.wizard.caption_arrived(); app.wizard.forward()
     assert app.config["wizard_done"] and app.wizard is None
     app.set_ui_language("en")
     for _ in range(10): root.update(); time.sleep(.05)
-    shot("10-english"); app.show_tab("Ajustes"); shot("11-english-settings")
+    shot("12-english"); app.show_tab("Ajustes"); shot("13-english-settings")
+    app.open_wizard(); app.wizard.win.geometry("+260+0"); app.wizard.forward(); app.wizard.forward(); shot("14-english-wizard"); app.wizard.close()
     app.config["tray"] = True; app.apply_tray()
     print("bandeja", "ok" if app.tray else "indisponivel", flush=True)
     if sys.platform == "win32":

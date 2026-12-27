@@ -61,21 +61,26 @@ EN = {
     "O RikeTranslator já está aberto. Veja o ícone perto do relógio.":
         "RikeTranslator is already running. Check the icon near the clock.",
     # assistente
-    "Assistente de primeira vez": "Setup assistant", "Passo {n} de 3": "Step {n} of 3",
+    "Assistente de primeira vez": "Setup assistant", "Passo {n} de {total}": "Step {n} of {total}",
     "1. Abra o TeamSpeak 3": "1. Open TeamSpeak 3", "TeamSpeak encontrado.": "TeamSpeak found.",
     "TeamSpeak não encontrado. Abra o programa.": "TeamSpeak not found. Open it.",
-    "2. Copie a chave do ClientQuery": "2. Copy the ClientQuery key",
-    "No TeamSpeak, siga o caminho do desenho e cole a chave abaixo.":
-        "In TeamSpeak, follow the picture and paste the key below.",
+    "2. Abra as opções do TeamSpeak": "2. Open TeamSpeak options",
+    "No menu Ferramentas (Tools), clique em Opções (Options), no número 1.":
+        "In the Tools menu, click Options (number 1).",
+    "3. Abra o ClientQuery": "3. Open ClientQuery",
+    "Clique em Complementos (Addons) (2). No ClientQuery, confira se está ativado (Enabled) (3) "
+    "e clique em Configurações (Settings) (4).":
+        "Click Addons (2). In ClientQuery, make sure it says Enabled (3) and click Settings (4).",
+    "4. Copie a chave": "4. Copy the key",
+    "Selecione a chave em API Key (5), copie com Ctrl+C e cole no campo abaixo com Ctrl+V.":
+        "Select the key in API Key (5), copy it with Ctrl+C and paste it below with Ctrl+V.",
     "Testar chave": "Test key", "Chave aceita.": "Key accepted.", "Chave recusada.": "Key refused.",
     "Não consegui falar com o ClientQuery. Ele está ativado?": "Could not reach ClientQuery. Is it enabled?",
     "Cole a chave primeiro.": "Paste the key first.",
-    "3. Teste a legenda": "3. Test the captions",
+    "5. Teste a legenda": "5. Test the captions",
     "Aperte Iniciar e peça para alguém falar no seu canal.": "Press Start and ask someone to talk in your channel.",
     "Funcionou! A legenda apareceu.": "It works! A caption showed up.",
     "Voltar": "Back", "Avançar": "Next", "Concluir": "Finish", "Pular": "Skip",
-    "Ferramentas": "Tools", "Opções": "Options", "Complementos": "Addons", "Configurações": "Settings",
-    "Chave de API": "API Key",
 }
 
 

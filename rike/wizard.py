@@ -1,13 +1,18 @@
-"""Assistente de primeira vez: TeamSpeak, chave e teste da legenda."""
+"""Assistente de primeira vez: TeamSpeak, chave (com prints) e teste da legenda."""
 import socket
 import threading
 import tkinter as tk
+from pathlib import Path
 
 import customtkinter as ctk
+from PIL import Image
 
 from . import theme
 from .audio import find_teamspeak
 from .i18n import tr
+
+PRINTS = Path(__file__).with_name("tutorial")
+STEPS = 5
 
 
 def test_key(key: str, host="127.0.0.1", port=25639):
@@ -32,7 +37,7 @@ class Wizard:
         self.step = 0
         win = self.win = ctk.CTkToplevel(app.root, fg_color=theme.BG)
         win.title(tr("Assistente de primeira vez"))
-        win.geometry("560x520")
+        win.geometry("760x640")
         win.resizable(False, False)
         win.protocol("WM_DELETE_WINDOW", self.close)
         self.counter = theme.label(win, "", 12, theme.MUTED)
@@ -57,7 +62,7 @@ class Wizard:
             self.win.focus_force()
 
     def forward(self) -> None:
-        if self.step == 2:
+        if self.step == STEPS - 1:
             self.close()
         else:
             self.step += 1
@@ -71,17 +76,23 @@ class Wizard:
     def show(self) -> None:
         for child in self.body.winfo_children():
             child.destroy()
-        self.counter.configure(text=tr("Passo {n} de 3", n=self.step + 1))
-        self.next.configure(text=tr("Concluir" if self.step == 2 else "Avançar"))
+        self.counter.configure(text=tr("Passo {n} de {total}", n=self.step + 1, total=STEPS))
+        self.next.configure(text=tr("Concluir" if self.step == STEPS - 1 else "Avançar"))
         self.back.configure(state="normal" if self.step else "disabled")
-        (self._teamspeak, self._key, self._test)[self.step]()
+        (self._teamspeak, self._menu, self._addons, self._key, self._test)[self.step]()
 
     def _canvas(self, height: int):
         scale = ctk.ScalingTracker.get_widget_scaling(self.win)
-        canvas = tk.Canvas(self.body, width=int(512 * scale), height=int(height * scale), bg=theme.CARD,
+        canvas = tk.Canvas(self.body, width=int(712 * scale), height=int(height * scale), bg=theme.CARD,
                            highlightthickness=0)
         canvas.pack(pady=(0, 12))
-        canvas.after_idle(lambda: canvas.winfo_exists() and canvas.scale("all", 0, 0, scale, scale))
+
+        def fit():
+            if canvas.winfo_exists():
+                canvas.move("all", 100, 0)
+                canvas.scale("all", 0, 0, scale, scale)
+
+        canvas.after_idle(fit)
         return canvas
 
     def _box(self, canvas, x, y, w, h, text="", fill=theme.SELECTED, color=theme.TEXT, outline=""):
@@ -114,27 +125,36 @@ class Wizard:
 
         refresh()
 
+    def _text(self, text: str) -> None:
+        theme.label(self.body, tr(text), 14, theme.SOFT, wraplength=700).pack(fill="x", pady=(0, 10))
+
+    def _print(self, name: str, height: int) -> None:
+        """Print do TeamSpeak, com os números de onde clicar."""
+        image = Image.open(PRINTS / name)
+        ratio = min(712 / image.width, height / image.height)
+        picture = ctk.CTkImage(light_image=image, size=(round(image.width * ratio), round(image.height * ratio)))
+        ctk.CTkLabel(self.body, image=picture, text="").pack()
+
+    def _menu(self) -> None:
+        self.title.configure(text=tr("2. Abra as opções do TeamSpeak"))
+        self._text("No menu Ferramentas (Tools), clique em Opções (Options), no número 1.")
+        self._print("1-menu.png", 390)
+
+    def _addons(self) -> None:
+        self.title.configure(text=tr("3. Abra o ClientQuery"))
+        self._text("Clique em Complementos (Addons) (2). No ClientQuery, confira se está ativado (Enabled) (3) "
+                   "e clique em Configurações (Settings) (4).")
+        self._print("2-addons.png", 390)
+
     def _key(self) -> None:
-        self.title.configure(text=tr("2. Copie a chave do ClientQuery"))
-        theme.label(self.body, tr("No TeamSpeak, siga o caminho do desenho e cole a chave abaixo."), 13,
-                    theme.SOFT, wraplength=500).pack(fill="x", pady=(0, 8))
-        c = self._canvas(205)
-        for i, name in enumerate(("Ferramentas", "Opções", "Complementos")):
-            x = 14 + i * 170
-            self._box(c, x, 14, 144, 32, f"{i + 1}. {tr(name)}")
-            if i < 2:
-                c.create_text(x + 157, 30, text="›", fill=theme.MUTED, font=("Segoe UI", 14))
-        self._box(c, 14, 62, 484, 130, fill=theme.BG, outline=theme.BORDER)
-        c.create_text(30, 84, text="☑ ClientQuery", anchor="w", fill=theme.TEXT, font=("Segoe UI", 11))
-        self._box(c, 350, 70, 134, 30, "4. " + tr("Configurações"), outline=theme.ACCENT)
-        c.create_text(30, 130, text=tr("Chave de API"), anchor="w", fill=theme.MUTED, font=("Segoe UI", 10))
-        self._box(c, 30, 144, 380, 30, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", fill=theme.CARD, color=theme.MUTED,
-                  outline=theme.ACCENT)
-        c.create_text(452, 159, text="5. Ctrl+C", fill=theme.ACCENT, font=("Segoe UI", 10))
+        self.title.configure(text=tr("4. Copie a chave"))
+        self._text("Selecione a chave em API Key (5), copie com Ctrl+C e cole no campo abaixo com Ctrl+V.")
+        self._print("3-chave.png", 300)
         row = ctk.CTkFrame(self.body, fg_color="transparent")
         row.pack(fill="x")
         field = theme.entry(row, self.app.key, height=36, show="•")
         field.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        row.pack_configure(pady=(10, 0))
         note = theme.label(self.body, "", 13)
 
         def check():
@@ -159,7 +179,7 @@ class Wizard:
         note.pack(fill="x", pady=(6, 0))
 
     def _test(self) -> None:
-        self.title.configure(text=tr("3. Teste a legenda"))
+        self.title.configure(text=tr("5. Teste a legenda"))
         theme.label(self.body, tr("Aperte Iniciar e peça para alguém falar no seu canal."), 13, theme.SOFT,
                     wraplength=500).pack(fill="x", pady=(0, 8))
         c = self._canvas(190)
@@ -183,7 +203,7 @@ class Wizard:
             label.after(400, lambda: self._follow(label))
 
     def caption_arrived(self) -> None:
-        if self.step == 2 and self.result.winfo_exists():
+        if self.step == STEPS - 1 and self.result.winfo_exists():
             self.works = True
             self.result.configure(text=tr("Funcionou! A legenda apareceu."), text_color=theme.GREEN)
 
