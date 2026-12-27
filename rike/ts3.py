@@ -27,6 +27,9 @@ def parse(line: str) -> dict:
     return out
 
 
+UNKNOWN = "\0#"  # começo do rótulo de quem ainda não tem nome
+
+
 class Speakers:
     """Intervalos de fala por pessoa, em time.monotonic(). Seguro entre threads."""
 
@@ -36,6 +39,7 @@ class Speakers:
         self._lock = threading.Lock()
         self._active: dict = {}
         self._past: deque = deque(maxlen=200)
+        self._alias: dict = {}  # "#aba.número" -> nome, quando o nome chega depois da fala
 
     def start(self, name: str, now: float) -> None:
         with self._lock:
@@ -52,21 +56,26 @@ class Speakers:
             self._active.clear()
             self._past.clear()
 
+    def rename(self, label: str, name: str) -> None:
+        with self._lock:
+            self._alias[label] = name
+
     def now(self) -> frozenset:
         with self._lock:
-            return frozenset(self._active)
+            return frozenset(self._alias.get(n, n) for n in self._active)
 
     def endless(self, now: float) -> frozenset:
         with self._lock:
-            return frozenset(n for n, begin in self._active.items() if now - begin > self.ENDLESS)
+            return frozenset(self._alias.get(n, n) for n, begin in self._active.items() if now - begin > self.ENDLESS)
 
     def between(self, begin: float, end: float, ignored=()) -> str:
-        """Quem falou no trecho. Junta dois nomes se o segundo falou quase tanto quanto o primeiro.
+        """Quem mais falou no trecho. Só junta dois nomes se eles falaram juntos quase o tempo todo.
         Quem "fala" sem parar só leva o crédito quando ninguém mais falou em boa parte do trecho."""
         total: dict = {}
         endless = set()
         with self._lock:
-            spans = list(self._past) + [(n, b, end) for n, b in self._active.items()]
+            spans = [(self._alias.get(n, n), b, e) for n, b, e in
+                     [*self._past, *((n, b, end) for n, b in self._active.items())]]
         for name, b, e in spans:
             overlap = min(e, end) - max(b, begin)
             if overlap > 0 and name not in ignored:
@@ -76,10 +85,11 @@ class Speakers:
         others = {n: t for n, t in total.items() if n not in endless}
         if others and max(others.values()) >= 0.4 * (end - begin):
             total = others
+        total = {n: t for n, t in total.items() if not n.startswith(UNKNOWN)}  # número não ajuda ninguém
         if not total:
             return ""
         ranked = sorted(total, key=total.get, reverse=True)
-        if len(ranked) > 1 and total[ranked[1]] >= 0.6 * total[ranked[0]]:
+        if len(ranked) > 1 and total[ranked[1]] >= 0.8 * max(total[ranked[0]], end - begin):
             return f"{ranked[0]} + {ranked[1]}"
         return ranked[0]
 
@@ -91,11 +101,19 @@ class TS3Query(threading.Thread):
         self.api_key, self.speakers = api_key.strip(), speakers
         self.on_status, self.on_person, self.on_chat = on_status, on_person, on_chat
         self.address = (host, port)
-        self.names: dict = {}
-        self.me: set = set()
-        self.talking: dict = {}  # clid -> (nome no começo da fala, quando começou)
-        self.asked = 0.0  # quando a última lista de pessoas foi pedida
+        self._reset()
         self._halt = threading.Event()
+
+    def _reset(self) -> None:
+        """Cada aba de servidor do TeamSpeak tem os seus números; tudo aqui é guardado por aba."""
+        self.names: dict = {}    # aba -> {número: nome}
+        self.me: dict = {}       # aba -> o seu número
+        self.talking: dict = {}  # (aba, número) -> (nome no começo da fala, quando começou)
+        self.asked: dict = {}    # aba -> quando a última lista foi pedida
+        self.selected = ""       # aba informada na conexão
+        self.used = ""           # aba escolhida com "use"
+        self.warned: set = set()
+        self.pending: deque = deque()  # (aba, comando) à espera de resposta, na ordem
 
     def stop(self) -> None:
         self._halt.set()
@@ -117,21 +135,22 @@ class TS3Query(threading.Thread):
 
     def _session(self) -> None:
         with socket.create_connection(self.address, timeout=3) as sock:
-            self.names, self.me, self.talking = {}, set(), {}
+            self._reset()
             sock.settimeout(0.5)
             self._send(sock, f"auth apikey={self.api_key}")
-            self._send(sock, "clientnotifyregister schandlerid=0 event=notifytalkstatuschange")
-            self._send(sock, "clientnotifyregister schandlerid=0 event=notifytextmessage")
-            self._send(sock, "whoami")
-            self._list(sock)
+            for event in ("notifytalkstatuschange", "notifytextmessage", "notifyconnectstatuschange"):
+                self._send(sock, f"clientnotifyregister schandlerid=0 event={event}")
+            self._list(sock, "")
             buffer, pinged, authenticated = b"", time.monotonic(), False
             while not self._halt.is_set():
-                if time.monotonic() - pinged > 60:  # mantém a conexão e atualiza os nomes
-                    pinged = time.monotonic()
-                    self._send(sock, "whoami")
-                    self._list(sock)
-                elif self._long_talk(time.monotonic()):
-                    self._list(sock, " -voice")  # confere se ainda está falando mesmo
+                now = time.monotonic()
+                if now - pinged > 60:  # mantém a conexão e atualiza os nomes
+                    pinged = now
+                    for tab in list(self.names) or [""]:
+                        self._list(sock, tab)
+                else:
+                    for tab in self._long_talk(now):
+                        self._list(sock, tab, " -voice")  # confere se ainda está falando mesmo
                 try:
                     data = sock.recv(8192)
                 except socket.timeout:
@@ -147,63 +166,97 @@ class TS3Query(threading.Thread):
                             raise PermissionError(line)
                         authenticated = True  # a primeira resposta é a do "auth"
                         self.on_status(tr("Conectado ao TeamSpeak: mostrando os nomes."))
-                    else:
-                        self._line(sock, line)
+                    self._line(sock, line)
 
-    def _list(self, sock, extra: str = "") -> None:
-        self.asked = time.monotonic()
-        self._send(sock, "clientlist" + extra)
+    def _send(self, sock, command: str, tab: str = "") -> None:
+        self.pending.append((tab, command))
+        sock.sendall((command + "\n").encode("utf-8"))
 
-    def _long_talk(self, now: float) -> bool:
-        return now - self.asked > 5 and any(now - begin > 5 for _name, begin in self.talking.values())
+    def _list(self, sock, tab: str, extra: str = "") -> None:
+        """Pede o seu número e a lista de pessoas da aba. Sem `tab`, vale a que o TeamSpeak escolheu."""
+        self.asked[tab or self.selected] = time.monotonic()
+        if tab and tab != (self.used or self.selected):
+            self.used = tab
+            self._send(sock, f"use schandlerid={tab}", tab)
+        self._send(sock, "whoami", tab)
+        self._send(sock, "clientlist" + extra, tab)
 
-    def _finish(self, clid: str) -> None:
-        name, _begin = self.talking.pop(clid, (None, 0))
+    def _long_talk(self, now: float) -> set:
+        return {tab for (tab, _clid), (_name, begin) in self.talking.items()
+                if now - begin > 5 and now - self.asked.get(tab, 0) > 5}
+
+    def _finish(self, key: tuple) -> None:
+        name, _begin = self.talking.pop(key, (None, 0))
         if name is not None:  # o nome de quando começou: a pessoa pode ter trocado de apelido
             self.speakers.stop(name, time.monotonic())
 
-    def _check_talking(self, people: dict) -> None:
+    def _check_talking(self, tab: str, people: dict) -> None:
         """Solta quem saiu ou já parou de falar sem o aviso ter chegado."""
-        for clid, (_name, begin) in list(self.talking.items()):
-            if begin < self.asked - 1 and (clid not in people or people[clid].get("client_flag_talking") == "0"):
-                self._finish(clid)
+        for key, (_name, begin) in list(self.talking.items()):
+            if key[0] == tab and begin < self.asked.get(tab, 0) - 1 and (
+                    key[1] not in people or people[key[1]].get("client_flag_talking") == "0"):
+                self._finish(key)
 
-    def _send(self, sock, command: str) -> None:
-        sock.sendall((command + "\n").encode("utf-8"))
+    def _answered(self, line: str) -> None:
+        """Fim da resposta de um comando."""
+        tab, command = self.pending.popleft() if self.pending else ("", "")
+        if line.startswith("error id=0 "):
+            return
+        if not command.startswith("auth"):
+            print(f"[teamspeak] {command}: {line[:120]}")
+        if command.startswith("use "):  # aba fechada: as próximas respostas seriam de outra
+            self.used = ""
+            self.pending = deque(("?" if t == tab else t, c) for t, c in self.pending)
 
     def _line(self, sock, line: str) -> None:
-        if line.startswith("notifytalkstatuschange "):
+        if line.startswith("error id="):
+            self._answered(line)
+        elif line.startswith("selected schandlerid="):
+            if not self.selected:
+                self.selected = line.partition("=")[2].strip()
+        elif line.startswith("notifytalkstatuschange "):
             event = parse(line)
-            clid = event.get("clid", "")
-            if clid in self.me:
+            clid, tab = event.get("clid", ""), event.get("schandlerid", "") or self.selected
+            if self.me.get(tab) == clid:
                 return  # a sua própria voz não sai nos seus fones
-            name = self.names.get(clid)
+            name = self.names.get(tab, {}).get(clid)
             if name is None:
-                self._list(sock)
-                name = f"#{clid}"
+                name = f"{UNKNOWN}{tab}.{clid}"
+                if time.monotonic() - self.asked.get(tab, 0) > 2:
+                    self._list(sock, tab)
+            self._finish((tab, clid))
             if event.get("status") == "1":
-                self._finish(clid)
-                self.talking[clid] = name, time.monotonic()
+                self.talking[tab, clid] = name, time.monotonic()
                 self.speakers.start(name, time.monotonic())
-            else:
-                self._finish(clid)
+        elif line.startswith("notifyconnectstatuschange "):
+            event = parse(line)  # entrou noutro servidor: os números mudam de dono
+            tab = event.get("schandlerid", "")
+            self.names.pop(tab, None)
+            if event.get("status") == "connection_established":
+                self._list(sock, tab)
         elif line.startswith("notifytextmessage "):
             event = parse(line)
             # 1 = privada, 2 = canal; as suas próprias mensagens ficam de fora
-            if event.get("targetmode") in ("1", "2") and event.get("invokerid") not in self.me:
+            tab = event.get("schandlerid", "") or self.selected
+            if event.get("targetmode") in ("1", "2") and event.get("invokerid") != self.me.get(tab):
                 text = plain(event.get("msg", ""))
                 if text:
                     self.on_chat(event.get("invokername", ""), text)
         elif line.startswith("clid="):
-            fields = parse(line)
-            if "client_nickname" not in line:  # resposta do whoami
-                self.me.add(fields["clid"])
+            tab = (self.pending[0][0] if self.pending else "") or self.selected
+            if tab == "?":
                 return
-            people = [parse(item) for item in line.split("|")]
-            self._check_talking({p.get("clid"): p for p in people})
-            for person in people:
-                clid, name = person.get("clid"), person.get("client_nickname")
-                if clid and name:
-                    self.names[clid] = name
-                    if clid not in self.me and person.get("client_type", "0") == "0":
-                        self.on_person(name)
+            if "client_nickname" not in line:  # resposta do whoami
+                self.me[tab] = parse(line)["clid"]
+                return
+            people = {p["clid"]: p for p in map(parse, line.split("|")) if p.get("clid")}
+            self._check_talking(tab, people)
+            self.names[tab] = {clid: p["client_nickname"] for clid, p in people.items() if p.get("client_nickname")}
+            missing = [c for t, c in self.talking if t == tab and c not in people]
+            if missing and tab not in self.warned:  # ajuda a descobrir por que um nome não apareceu
+                self.warned.add(tab)
+                print(f"[teamspeak] aba {tab}: {len(missing)} falando fora da lista de {len(people)} pessoas")
+            for clid, name in self.names[tab].items():
+                self.speakers.rename(f"{UNKNOWN}{tab}.{clid}", name)
+                if clid != self.me.get(tab) and people[clid].get("client_type", "0") == "0":
+                    self.on_person(name)

@@ -69,22 +69,80 @@ class Sock:
     def __init__(self): self.sent = []
     def sendall(self, b): self.sent.append(b)
 def people_query():
-    q = TS3Query("K", Speakers(), lambda t: None, lambda n: None); q.sock = Sock()
+    q = TS3Query("K", Speakers(), lambda t: None, lambda n: None); q.sock = Sock(); q._line(q.sock, "selected schandlerid=1")
     q._line(q.sock, "clid=1 cid=2"); q._line(q.sock, "clid=1 client_nickname=Eu client_type=0|clid=5 client_nickname=Ana client_type=0"); return q
 def talk(q, on): q._line(q.sock, f"notifytalkstatuschange schandlerid=1 status={on} isreceivedwhisper=0 clid=5")
 q = people_query(); talk(q, 1)
 q._line(q.sock, "clid=5 client_nickname=Ana2 client_type=0"); talk(q, 0); assert not q.speakers.now()  # trocou de apelido
 def aged(answer):
-    q = people_query(); talk(q, 1); name, begin = q.talking["5"]; q.talking["5"] = name, begin - 10
-    q.asked = 0; assert q._long_talk(time.monotonic()); q._list(q.sock, ' -voice'); assert q.sock.sent[-1] == b"clientlist -voice\n"
+    q = people_query(); talk(q, 1); name, begin = q.talking["1", "5"]; q.talking["1", "5"] = name, begin - 10
+    q.asked = {}; assert q._long_talk(time.monotonic()) == {"1"}; q._list(q.sock, "1", " -voice"); assert q.sock.sent[-1] == b"clientlist -voice\n"
     q._line(q.sock, answer); return q.speakers.now()
 one = "clid=1 client_nickname=Eu client_type=0"
 assert aged(one + "|clid=5 client_nickname=Ana client_type=0 client_flag_talking=0") == set()   # aviso perdido
 assert aged(one) == set()                                                                       # saiu
 assert aged(one + "|clid=5 client_nickname=Ana client_type=0 client_flag_talking=1") == {"Ana"}  # fala mesmo
 assert aged(one + "|clid=5 client_nickname=Ana client_type=0") == {"Ana"}                        # sem a informação, não mexe
-q = people_query(); talk(q, 1); q._list(q.sock)
+q = people_query(); talk(q, 1); q._list(q.sock, "1")
 q._line(q.sock, one + "|clid=5 client_nickname=Ana client_type=0 client_flag_talking=0"); assert q.speakers.now() == {"Ana"}  # acabou de começar
+
+# duas abas de servidor: a voz vem da aba 2, mas o TeamSpeak começa respondendo pela 1
+class Tabs:
+    """ClientQuery falso, com uma lista de pessoas por aba."""
+    people = {"1": "clid=9 client_nickname=Eu client_type=0|clid=2 client_nickname=Errado client_type=0",
+              "2": "clid=7 client_nickname=Eu client_type=0|clid=2 client_nickname=Bass client_type=0|clid=11 client_nickname=Cor\\sSveta client_type=0"}
+    mine = {"1": "9", "2": "7"}
+    def __init__(self): self.tab, self.out, self.sent = "1", ["selected schandlerid=1"], []
+    def sendall(self, data):
+        command = data.decode().strip(); self.sent.append(command)
+        ok = "error id=0 msg=ok"
+        if command.startswith("use "):
+            wanted = command.partition("=")[2]
+            if wanted not in self.people: ok = "error id=1799 msg=invalid"
+            else: self.tab = wanted
+        elif command == "whoami": self.out.append(f"clid={self.mine[self.tab]} cid=1")
+        elif command.startswith("clientlist"): self.out.append(self.people[self.tab])
+        self.out.append(ok)
+    def flush(self, q):
+        while self.out: q._line(self, self.out.pop(0))
+def speak(q, sock, tab, clid, on): q._line(sock, f"notifytalkstatuschange schandlerid={tab} status={on} isreceivedwhisper=0 clid={clid}")
+found = []; q = TS3Query("K", Speakers(), lambda t: None, found.append); sock = Tabs(); q._list(sock, ""); sock.flush(q)
+assert q.names["1"]["2"] == "Errado"
+q.asked["2"] = -9; t0 = time.monotonic(); speak(q, sock, 2, 2, 1); sock.flush(q); time.sleep(.05)
+assert "use schandlerid=2" in sock.sent and q.speakers.between(t0, time.monotonic()) == "Bass"  # o nome chega no meio da fala
+speak(q, sock, 2, 2, 0); assert not q.speakers.now()
+t0 = time.monotonic(); speak(q, sock, 2, 11, 1); time.sleep(.05); assert q.speakers.between(t0, time.monotonic()) == "Cor Sveta"; speak(q, sock, 2, 11, 0)
+speak(q, sock, 2, 7, 1); assert not q.speakers.now()  # você mesmo, na aba 2
+speak(q, sock, 1, 2, 1); assert q.speakers.now() == {"Errado"}; speak(q, sock, 1, 2, 0)
+speak(q, sock, 5, 3, 1); sock.flush(q); time.sleep(.05); assert "5" not in q.names  # aba que não existe
+assert q.speakers.between(time.monotonic() - .04, time.monotonic()) == ""             # sem nome em vez de número
+speak(q, sock, 5, 3, 0); Tabs.people["2"] = "clid=2 client_nickname=Outro client_type=0"  # mesmo número, outro servidor
+q._line(sock, "notifyconnectstatuschange schandlerid=2 status=connection_established error=0"); sock.flush(q)
+assert q.names["2"] == {"2": "Outro"} and set(found) >= {"Bass", "Cor Sveta", "Outro"}, (q.names, found)
+
+# uma pessoa começa antes de a outra parar
+from rike.audio import Capture
+def dialog(turns, total, names=()):
+    """turns: (nome, começo, fim) -> [(nome mostrado, começo, fim)]"""
+    sp, segs = Speakers(), []
+    cap = Capture(sp, lambda n: False, lambda s: s.final and segs.append(s), print, lambda l: None)
+    for i in range(1, int(total * 10) + 1):
+        t = i / 10
+        for name, a, b in turns:
+            if abs(t - a) < .01: sp.start(name, t)
+            if abs(t - b) < .01: sp.stop(name, t)
+        on = any(a <= t < b for _n, a, b in turns)
+        cap.handle(np.full(BLOCK, .3 if on else 0, "float32"), t)
+    return [(sp.between(s.begin, s.end), round(s.begin, 1), round(s.end, 1)) for s in segs]
+for overlap in (0, .2, .5):
+    got_ = dialog([("Ana", .1, 2), ("Bob", 2 - overlap, 4)], 5)
+    assert [x[0] for x in got_] == ["Ana", "Bob"], (overlap, got_)
+    assert abs(got_[0][2] - 1.9) < .15 and got_[1][1] >= 1.5, (overlap, got_)
+assert [x[0] for x in dialog([("Ana", .1, 4), ("Bob", 1.5, 2)], 5)] == ["Ana"]                    # um "ok" no meio
+assert [x[0] for x in dialog([("Ana", .1, 2), ("Bob", 1.8, 3.6), ("Cem", 3.4, 5.5)], 6.5)] == ["Ana", "Bob", "Cem"]
+assert dialog([("Ana", .1, 3), ("Bob", .1, 3)], 4)[0][0] in ("Ana + Bob", "Bob + Ana")             # juntos de verdade
+assert [x[0] for x in dialog([("Ana", .1, 3), ("Bob", .1, 1.5)], 4)] == ["Ana"]
+assert [x[0] for x in dialog([("Ana", .1, 2)], 4)] == ["Ana"]
 
 # a troca de pessoa volta a separar as frases, mesmo com um microfone aberto
 from rike.audio import Capture

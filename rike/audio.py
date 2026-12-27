@@ -68,40 +68,58 @@ class Segmenter:
         if self.light:
             self.PREVIEW = self.next_preview = self.MAX + 1
 
+    HANDOFF = 3  # a outra pessoa precisa seguir sozinha por 0,3 s para a frase ser cortada
+
     def _reset(self):
-        self.blocks, self.voiced, self.quiet, self.who = [], 0, 0, frozenset()
-        self.begin = self.end = 0.0
+        self.items: list = []  # (bloco, hora, tem voz)
+        self.first = frozenset()  # quem começou a frase
+        self.alone = 0  # há quantos blocos quem começou parou e outra pessoa segue falando
+        self.joined = 0  # bloco em que essa outra pessoa entrou
         self.next_preview = self.PREVIEW
 
     def feed(self, block: np.ndarray, now: float, who: frozenset = frozenset()) -> list:
         voice = float(np.sqrt(np.mean(block * block))) > LEVEL
         out = []
-        if self.blocks and voice and who and self.who and not who & self.who:
-            out += self._close()  # outra pessoa começou sem pausa
-        if not self.blocks:
+        if not self.items:
             if not voice:
                 self.before.append(block)
                 return out
-            self.blocks = list(self.before)
+            self.items = [(b, now - 0.1 * n, False) for n, b in zip(range(len(self.before), 0, -1), self.before)]
             self.before.clear()
-            self.begin = now - 0.1
-        self.blocks.append(block)
-        if voice:
-            self.voiced, self.quiet, self.end = self.voiced + 1, 0, now
-            self.who = self.who | who
-        else:
-            self.quiet += 1
-        if self.quiet >= self.SILENCE or len(self.blocks) >= self.MAX:
+        self.items.append((block, now, voice))
+        if voice and who:
+            self.first = self.first or who
+            if who <= self.first:
+                self.joined = len(self.items)  # ainda só quem começou
+            self.alone = 0 if who & self.first else self.alone + 1
+            if self.alone >= self.HANDOFF:
+                out += self._hand_over(who)
+        quiet = next((n for n, item in enumerate(reversed(self.items)) if item[2]), len(self.items))
+        if quiet >= self.SILENCE or len(self.items) >= self.MAX:
             out += self._close()
-        elif voice and len(self.blocks) >= self.next_preview:
-            self.next_preview = len(self.blocks) + self.PREVIEW
-            out.append(Segment(self.number, np.concatenate(self.blocks), self.begin, self.end, False))
+        elif voice and len(self.items) >= self.next_preview:
+            self.next_preview = len(self.items) + self.PREVIEW
+            out.append(self._segment(self.items, False))
         return out
+
+    def _hand_over(self, who: frozenset) -> list:
+        """Quem começou parou e outra pessoa continuou: vira outra frase, com o comecinho dela junto."""
+        cut = len(self.items) - self.alone
+        rest = self.items[max(self.joined, cut - 3):]
+        self.items = self.items[:cut]
+        out = self._close()
+        self.items, self.first, self.joined = rest, who, len(rest)
+        return out
+
+    def _segment(self, items: list, final: bool) -> Segment:
+        begin = next((now for _b, now, voice in items if voice), items[0][1]) - 0.1
+        end = next((now for _b, now, voice in reversed(items) if voice), items[-1][1])
+        return Segment(self.number, np.concatenate([b for b, _now, _voice in items]), begin, end, final)
 
     def _close(self) -> list:
         out = []
-        if self.voiced >= self.MIN_VOICE:  # ignora cliques e avisos curtos
-            out.append(Segment(self.number, np.concatenate(self.blocks), self.begin, self.end, True))
+        if sum(voice for _b, _now, voice in self.items) >= self.MIN_VOICE:  # ignora cliques e avisos curtos
+            out.append(self._segment(self.items, True))
         self.number += 1
         self._reset()
         return out
