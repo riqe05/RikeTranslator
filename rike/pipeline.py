@@ -118,6 +118,8 @@ class Pipeline(threading.Thread):
         out = self.translator.translate(pirata.expand(text, source) if game else text, source, target, engine, final)
         if engine == "google" and (not final or time.monotonic() < getattr(self.translator, "blocked_until", 0)):
             engine = "offline"  # o Google falhou e o PC assumiu
+        if out.startswith("- ") and not text.lstrip().startswith("-"):  # o tradutor às vezes inventa um travessão
+            out = out[2:]
         return self.dictionary.apply(out), engine
 
     def process_game(self, name: str, text: str, who: tuple = ()):

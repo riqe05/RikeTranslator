@@ -116,5 +116,32 @@ assert pipe.process_game("x", "gg").text == "Boa partida!"
 assert pipe.process_game("x", "xq no vamos a la isla").text == "es>pt:porque no vamos a la isla"
 assert pipe.process_game("x", "eu não sei onde está o navio") is None  # já está em português
 assert pirata.expand("slm kanka", "tr") == "selam kanka"
+# aviso da equipe sem nome, mensagem privada, aviso automático, links e janelas por cima do chat
+def staff_line(image, y, tag, message, color):
+    draw = ImageDraw.Draw(image); draw.text((8, y), tag, font=font(), fill=color)
+    draw.text((8 + draw.textlength(tag, font=font()), y), message, font=font(), fill="#d8d8d8"); return image
+photo = staff_line(chat(["64 | [BOZ] Ana: we have more ships", "", "148 | [BOZ] Bob: good morning friends"]), 31, "ADM", " | Due to the upcoming update", "#d02828")
+notice = gamechat.parse(reader.lines(photo)); print("aviso:", notice)
+assert [m[1] for m in notice] == ["[BOZ] Ana", "ADM", "[BOZ] Bob"] and notice[1][2].startswith("Due to") and notice[0][2].endswith("ships"), notice
+photo = staff_line(chat(["148 | [BOZ] Bob: good morning friends", ""]), 31, "Whisper | 64 | [BOZ] Ana", ": come to the island", "#5070e0")
+private = gamechat.parse(reader.lines(photo)); print("privada:", private); assert private[1][0] == "64" and private[1][1].endswith("Ana") and "island" in private[1][2], private
+assert gamechat.parse(["DM | CptSparrow: hello"])[0][1] == "ADM CptSparrow" and gamechat.parse(["WHISPER | Ana: hello"])[0][1] == "Ana"
+assert gamechat.parse(["64 | [A] Ana: hello all", "Bob Banned for 30m by System"]) == [("64", "[A] Ana", "hello all")]
+assert gamechat.parse(["64 | [A] Ana: look https://x.com/a?b=1 now"])[0][2] == "look now"
+assert clean("[SAS] XGIRDAPX[C ]M") == "[SAS] XGIRDAPX" and gamechat.Names.split("[NOX] N X] MOTA run") == ("NOX", "MOTA run") and gamechat.Names.split("[A] MAX") == ("A", "MAX")
+n = gamechat.Names(); [n.see("277", r) for r in ("İHTİLALX", "XİHTİLAL", "İHTİLAL", "İHTİIAI X")]; assert n.best("277", "İHTİLALX") == "İHTİLAL", n.best("277", "İHTİLALX")
+n = gamechat.Names(); n.see("277", "İHTİLALX"); assert n.best("277", "İHTİLALX") == "İHTİLALX"; n.see("277", "İHTİLAL"); assert n.best("277", "İHTİLALX") == "İHTİLAL"
+n = gamechat.Names(); n.see("5", "MAX"); n.see("5", "MAX"); assert n.best("5", "MAX") == "MAX"
+n = gamechat.Names(); [n.see("64", r) for r in ("54", "[BOZ] BORDO 54", "[BOZ] BORDO 54", "54")]; assert n.best("64", "54") == "[BOZ] BORDO 54", n.best("64", "54")
+kept = pathlib.Path(tempfile.mkdtemp()) / "nicks.json"; n = gamechat.Names(path=kept); [n.see("64", "[BOZ] BORDO") for _ in range(9)]; n.save()
+n = gamechat.Names(path=kept); n.see("64", "[BZ] BRDO"); assert n.best("64", "[BZ] BRDO") == "[BOZ] BORDO"  # no outro dia já sai certo
+kept.write_text("{x", encoding="utf-8"); assert gamechat.Names(path=kept).people == {}
+white = Image.new("RGB", (160, 160), "white"); cover = [[1] * 16 for _ in range(16)]; assert gamechat.hide_others(white.copy(), cover).getcolors() == [(25600, (255, 255, 255))]
+cover[15][0] = 2; hidden = gamechat.hide_others(white.copy(), cover); assert hidden.getpixel((3, 156)) == (0, 0, 0) and hidden.getpixel((80, 80)) == (255, 255, 255)
+got.clear(); fake = Lines(["MOD | site: we have a new page here"], ["64 | [TUR] Ana: we need many ships"]); shade = iter(range(9)); game.memory.seen.clear(); game.last = None
+for _ in range(2): game.step(fake)
+assert got == [("[TUR] Ana", "we need many ships")], got  # sem número na tela não é o chat
+assert pipe.process_game("x", "kuzen").text == "Primo." and pipe.process_game("x", "evet").text == "Sim."
+if sys.platform == "win32": print("janelas:", len({w for row in gamechat.owners([0, 0, 600, 400]) for w in row})); assert gamechat.grab([0, 0, 200, 100]).size == (200, 100)
 assert not errors
 print("CHAT DO JOGO OK")
