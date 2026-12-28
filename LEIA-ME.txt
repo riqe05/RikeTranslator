@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.5
+﻿RIKETRANSLATOR 3.5.1
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -60,6 +60,7 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.5.1 - traduz também o chat geral do servidor do TeamSpeak (dá para desligar em Ajustes)
 3.5 - frases em Ao vivo: traduzir de novo, ver a original, responder com um clique, corrigir tradução e nick,
       destacar palavras; atalhos à escolha; iniciar junto com o TeamSpeak; atualizar com um botão
 3.4 - chat do jogo: apelidos enfeitados mais estáveis, menos repetição e nada de ler outras janelas

@@ -9,6 +9,7 @@ from rike.app import App, fit_to_screen, set_icon
 from rike.pipeline import Caption
 from rike.tooltip import Tooltip
 from rike.history import Line
+from types import SimpleNamespace
 
 SHOTS = ROOT / "shots"; SHOTS.mkdir(exist_ok=True)
 if sys.platform == "win32":
@@ -133,6 +134,13 @@ def steps():
     assert .33 < app.panes.sash_coord(0)[0] / app.panes.winfo_width() < .37
     app.toggle_split(); assert app.history is app.game_history and "frota chegando 2" in app.history.text.get("1.0", "end")
     app.set_game_place("junto"); root.update(); assert not app.game_overlay.win.winfo_ismapped()
+    # chat geral do servidor
+    app.show_caption(app.session, Caption(0, "Ana", "Alguém para a ilha?", True, 0, True, False, "Adaya gelen var mı?", "tr", "offline", general=True))
+    assert app.entries[-1].icon == "✉ [Geral]" and app.entries[-1].name == "Ana" and "✉ [Geral] Ana" in app.history.text.get("1.0", "end") if app.tab == "Ao vivo" else True
+    app.show_tab("Ao vivo"); shot("30-geral")
+    sent = []; app.pipeline = SimpleNamespace(push_chat=lambda *a: sent.append(a)); keep_running, app.running = app.running, True
+    for on in (True, False): app.config["chat_general"] = on; app.on_chat(app.session, "Ana", "x", True); app.on_chat(app.session, "Ana", "y", False)
+    assert sent == [("Ana", "x", True), ("Ana", "y", False), ("Ana", "y", False)], sent; app.config["chat_general"] = True; app.running = keep_running; app.pipeline = None
     # frases de Ao vivo: de novo, responder, corrigir, destacar
     from types import SimpleNamespace as NS
     from rike import engine

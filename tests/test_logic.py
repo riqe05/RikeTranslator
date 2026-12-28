@@ -21,15 +21,17 @@ def serve(ok=True):
         if line.startswith("auth"): c.sendall(b"error id=0 msg=ok\n\r" if ok else b"error id=1538 msg=invalid\n\r")
         elif line == "whoami": c.sendall(b"clid=1 cid=2\n\rerror id=0 msg=ok\n\r")
         elif line == "clientlist":
-            c.sendall(b"clid=1 client_nickname=Rike client_type=0|clid=5 client_nickname=Mehmet client_type=0\n\r")
+            c.sendall(b"clid=1 client_nickname=Rike client_type=0|clid=5 client_nickname=Mehmet client_type=0|clid=8 client_nickname=Robo client_type=1\n\r")
             time.sleep(.2)
-            for invoker, mode, name in (("5", "2", "Mehmet"), ("1", "2", "Rike"), ("5", "3", "Mehmet"), ("5", "1", "Mehmet")):
+            for invoker, mode, name in (("5", "2", "Mehmet"), ("1", "2", "Rike"), ("5", "3", "Mehmet"), ("1", "3", "Rike"), ("0", "3", "Servidor"), ("8", "3", "Robo"),
+                                         ("77", "3", "serveradmin"), ("9", "3", "Longe"), ("5", "1", "Mehmet")):
                 c.sendall(f"notifytextmessage schandlerid=1 targetmode={mode} msg=[b]merhaba[\\/b]\\s{mode} invokerid={invoker} invokername={name}\n\r".encode())
 chats = []
 threading.Thread(target=serve, daemon=True).start()
-q = TS3Query("K", Speakers(), lambda t: None, lambda n: None, lambda n, t: chats.append((n, t)), port=port)
+q = TS3Query("K", Speakers(), lambda t: None, lambda n: None, lambda *m: chats.append(m), port=port)
 q.start(); time.sleep(1.2); q.stop(); q.join(2)
-assert chats == [("Mehmet", "merhaba 2"), ("Mehmet", "merhaba 1")], chats
+assert chats == [("Mehmet", "merhaba 2", False), ("Mehmet", "merhaba 3", True), ("Longe", "merhaba 3", True),
+                 ("Mehmet", "merhaba 1", False)], chats  # no geral, só pessoas
 assert any("notifytextmessage" in g for g in got)
 assert plain("[URL]http://x.com[/URL] [color=red]oi[/color] [1]") == "http://x.com oi [1]"
 for ok, expected in ((True, True), (False, False)):
@@ -43,9 +45,9 @@ class Rec:
     def transcribe(self, pcm, lang): return "merhaba", "tr"
 caps = []
 p = Pipeline(c, Speakers(), d, Rec(), Translator(Off()), caps.append, print); p.start()
-p.push_chat("Mehmet", "selam"); time.sleep(.3)
+p.push_chat("Mehmet", "selam", True); time.sleep(.3)
 c["ui_language"] = "en"; p.push_chat("Mehmet", "selam"); time.sleep(.3); p.stop(); p.join(2)
-assert [x.text for x in caps] == ["[tur_Latn>por_Latn]selam", "[tur_Latn>eng_Latn]selam"] and caps[0].chat, caps
+assert [x.text for x in caps] == ["[tur_Latn>por_Latn]selam", "[tur_Latn>eng_Latn]selam"] and caps[0].chat and [x.general for x in caps] == [True, False], caps
 
 # modo leve: sem prévias, e as frases prontas continuam saindo
 for light in (False, True):

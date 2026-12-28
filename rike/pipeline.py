@@ -24,6 +24,7 @@ class Caption:
     language: str = ""  # código do idioma original
     engine: str = ""  # quem traduziu: offline, google ou "" (frase pronta ou corrigida)
     who: tuple = ()  # chat do jogo: (número, nick lido)
+    general: bool = False  # veio do chat geral do servidor
 
 
 class Pipeline(threading.Thread):
@@ -53,9 +54,9 @@ class Pipeline(threading.Thread):
                 self.preview = segment
             self.cv.notify()
 
-    def push_chat(self, name: str, text: str) -> None:
+    def push_chat(self, name: str, text: str, general: bool = False) -> None:
         with self.cv:
-            self.chats.append((name, text[:600]))
+            self.chats.append((name, text[:600], general))
             self.cv.notify()
 
     def push_game(self, name: str, text: str, who: tuple = ()) -> None:
@@ -100,11 +101,11 @@ class Pipeline(threading.Thread):
     def target(self) -> str:
         return "en" if self.config["ui_language"] == "en" else "pt"
 
-    def process_chat(self, name: str, text: str):
+    def process_chat(self, name: str, text: str, general: bool = False):
         chosen = self.config.language_of(name)
         source = self.heard.get(name, self.last_language) if chosen == AUTO else LANGUAGES[chosen][0]
         out, engine = self.translate(text, source)
-        return Caption(0, name, out, True, 0.0, True, False, text, source, engine) if out else None
+        return Caption(0, name, out, True, 0.0, True, False, text, source, engine, general=general) if out else None
 
     def translate(self, text: str, source: str, final: bool = True, game: bool = False) -> tuple:
         """(tradução, quem traduziu). O que a pessoa corrigiu à mão vem antes de tudo."""

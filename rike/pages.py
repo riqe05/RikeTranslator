@@ -194,6 +194,8 @@ def settings(app, parent) -> None:
     form.section("Chat do TeamSpeak")
     form.toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat",
                 "Mostra também a tradução do que as pessoas escrevem.")
+    form.toggle("Traduzir também o chat geral do servidor", "chat_general",
+                "Só o que as pessoas escrevem, com [Geral] antes do nome. Desligue se vier mensagem demais.")
     form.toggle("Só no histórico, sem legenda", "chat_history_only",
                 "As mensagens aparecem só em Ao vivo, e a legenda fica livre para a voz.")
 

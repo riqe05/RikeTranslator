@@ -96,7 +96,7 @@ class Speakers:
 
 class TS3Query(threading.Thread):
     def __init__(self, api_key: str, speakers: Speakers, on_status, on_person,
-                 on_chat=lambda name, text: None, host="127.0.0.1", port=25639):
+                 on_chat=lambda name, text, general: None, host="127.0.0.1", port=25639):
         super().__init__(daemon=True, name="ts3")
         self.api_key, self.speakers = api_key.strip(), speakers
         self.on_status, self.on_person, self.on_chat = on_status, on_person, on_chat
@@ -107,6 +107,7 @@ class TS3Query(threading.Thread):
     def _reset(self) -> None:
         """Cada aba de servidor do TeamSpeak tem os seus números; tudo aqui é guardado por aba."""
         self.names: dict = {}    # aba -> {número: nome}
+        self.robots: dict = {}   # aba -> números que são programas do servidor, e não pessoas
         self.me: dict = {}       # aba -> o seu número
         self.talking: dict = {}  # (aba, número) -> (nome no começo da fala, quando começou)
         self.asked: dict = {}    # aba -> quando a última lista foi pedida
@@ -236,12 +237,16 @@ class TS3Query(threading.Thread):
                 self._list(sock, tab)
         elif line.startswith("notifytextmessage "):
             event = parse(line)
-            # 1 = privada, 2 = canal; as suas próprias mensagens ficam de fora
-            tab = event.get("schandlerid", "") or self.selected
-            if event.get("targetmode") in ("1", "2") and event.get("invokerid") != self.me.get(tab):
-                text = plain(event.get("msg", ""))
-                if text:
-                    self.on_chat(event.get("invokername", ""), text)
+            # 1 = privada, 2 = canal, 3 = geral do servidor; as suas próprias mensagens ficam de fora
+            tab, mode, writer = event.get("schandlerid", "") or self.selected, event.get("targetmode"), event.get("invokerid")
+            if mode not in ("1", "2", "3") or writer == self.me.get(tab):
+                return
+            if mode == "3" and (writer in ("", "0", None) or writer in self.robots.get(tab, ())
+                                or "serveradmin" in (event.get("invokeruid"), event.get("invokername"))):
+                return  # aviso do próprio servidor
+            text = plain(event.get("msg", ""))
+            if text:
+                self.on_chat(event.get("invokername", ""), text, mode == "3")
         elif line.startswith("clid="):
             tab = (self.pending[0][0] if self.pending else "") or self.selected
             if tab == "?":
@@ -252,6 +257,7 @@ class TS3Query(threading.Thread):
             people = {p["clid"]: p for p in map(parse, line.split("|")) if p.get("clid")}
             self._check_talking(tab, people)
             self.names[tab] = {clid: p["client_nickname"] for clid, p in people.items() if p.get("client_nickname")}
+            self.robots[tab] = {clid for clid, p in people.items() if p.get("client_type") == "1"}
             missing = [c for t, c in self.talking if t == tab and c not in people]
             if missing and tab not in self.warned:  # ajuda a descobrir por que um nome não apareceu
                 self.warned.add(tab)

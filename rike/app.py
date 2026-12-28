@@ -839,7 +839,7 @@ class App:
         self.ts3 = TS3Query(self.config["api_key"], self.speakers,
                             lambda text: self.post(self.set_names, text),
                             lambda name: self.post(self.add_person, name),
-                            lambda name, text: self.on_chat(session, name, text))
+                            lambda *message: self.on_chat(session, *message))
         self.capture.segmenter.light = self.light
         self.capture.segmenter.set_speed(self.config["speed"])
         self._give_way(self.light)
@@ -862,10 +862,11 @@ class App:
         except Exception as e:
             print(f"[prioridade] {type(e).__name__}: {e}")
 
-    def on_chat(self, session: int, name: str, text: str) -> None:
+    def on_chat(self, session: int, name: str, text: str, general: bool = False) -> None:
         """Chamado pela thread do TeamSpeak."""
-        if session == self.session and self.running and self.config["chat"] and name not in self.config["ignored"]:
-            self.pipeline.push_chat(name, text)
+        if (session == self.session and self.running and self.config["chat"] and name not in self.config["ignored"]
+                and (self.config["chat_general"] or not general)):
+            self.pipeline.push_chat(name, text, general)
 
     # ---------- chat do jogo ----------
     def apply_game_chat(self, ask: bool = True) -> None:
@@ -944,6 +945,8 @@ class App:
         else:
             key, shown = session * 100000 + caption.number, caption.text
         icon = "⚓" if caption.game else "✉" if caption.chat else ""
+        if caption.general:
+            icon += " " + tr("[Geral]")
         if caption.game:
             place = self.config["game_place"]
             overlay = {"junto": self.overlay, "separado": self.game_overlay}.get(place)

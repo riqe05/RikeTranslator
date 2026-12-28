@@ -15,7 +15,7 @@ class Line:
     when: str
     name: str
     text: str
-    icon: str = ""  # "" voz, ✉ TeamSpeak, ⚓ jogo
+    icon: str = ""  # "" voz, ✉ TeamSpeak, ✉ [Geral], ⚓ jogo
     source: str = ""  # frase original
     language: str = ""  # código do idioma original
     engine: str = ""  # quem traduziu: offline, google ou "" (frase pronta ou corrigida)
