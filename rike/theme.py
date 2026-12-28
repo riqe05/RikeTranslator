@@ -9,6 +9,7 @@ BG, SIDE, CARD, SELECTED, BORDER = "#121314", "#191b1d", "#1f2123", "#2b2e31", "
 TEXT, MUTED, SOFT = "#f2f1ee", "#a3a5a4", "#c9cac7"
 ACCENT, ACCENT_HOVER, ON_ACCENT = "#ff9a62", "#ffb489", "#2b1206"
 GREEN, RED = "#79d995", "#ff6b6b"
+MARK = ACCENT  # frases em destaque
 FAMILY = "Segoe UI"
 
 

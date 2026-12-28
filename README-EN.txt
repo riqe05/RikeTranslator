@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.4
+﻿RIKETRANSLATOR 3.5
 
 In the app, switch to English in "Ajustes" (Settings) > "Idioma do app".
 In English mode, captions are translated into English and you reply in English.
@@ -22,25 +22,35 @@ Game chat > "Select chat area" and drag around the messages.
 Then press Start. Keep the chat open and the captions outside that area.
 Reads English, Spanish and Turkish; screen images are never sent online.
 To keep chats out of the captions, use "History only" (one option per chat).
-In Game chat, "Somewhere else" gives it separate captions. In Live, "Split" puts
+In Game chat, "Somewhere else" gives it separate captions. In Live, "Split TS3 / Game" puts
 TeamSpeak on one side and game chat on the other.
+
+Sentences in Live
+Rest the mouse on a sentence to see what was said in the original language.
+↻ translates it again with the other translator (Google receives the sentence).
+Click a sentence to reply in that person's language.
+Right-click to correct the translation or the nickname; the app remembers it.
+In Settings > Highlights, pick words that turn a sentence orange.
 
 Slower PC
 Settings > Light mode. Uses smaller models (another download the first time) and
 is lighter on the game. Translation is simpler and captions show when the
 sentence ends.
 
-Hotkeys: Ctrl+Alt+S start/stop, Ctrl+Alt+R "what did they say?",
+Hotkeys (change them in Settings > Hotkeys):
+         Ctrl+Alt+S start/stop, Ctrl+Alt+R "what did they say?",
          Ctrl+Alt+H hide, Ctrl+Alt+M move the captions,
          Ctrl+Alt+T reply (small box over the game).
 In CS2 use "fullscreen windowed" mode.
 In TeamSpeak turn off the sound pack.
 
-Files (history, dictionary, log): %USERPROFILE%\.rike-translator
+Files (history, dictionary, corrections, log): %USERPROFILE%\.rike-translator
 Errors? Settings > Copy error log. If the app does not open at all, send
 rike.log (or instalacao.log) from that folder.
 
-On start the app asks GitHub whether there is a newer version.
+On start the app asks GitHub whether there is a newer version. The
+"Update" button downloads it into a folder next to this one and opens it. The old
+folder stays as a backup: to go back, delete the new folder.
 With the Google option, recognized speech, chat text and what you type in the
 reply box are sent to Google.
 Models: Whisper (MIT) and NLLB-200 (CC BY-NC 4.0, non-commercial use).

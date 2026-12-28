@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 HOME = Path(os.environ.get("RIKE_DIR", Path.home() / ".rike-translator"))
@@ -29,6 +30,9 @@ DEFAULTS = {
     "game_place": "junto",  # legenda do chat do jogo: junto, separado ou historico
     "game_overlay_x": None, "game_overlay_bottom": None, "game_overlay_width": 560,
     "split_live": False, "split_ratio": 0.5,
+    "hotkeys": {},  # ação -> teclas, só das que a pessoa trocou
+    "auto_start": False,  # inicia e para junto com o TeamSpeak
+    "mark": False, "mark_words": "",  # destaca frases com estas palavras
     "light_mode": False, "people_languages": {},  # nome no TeamSpeak -> idioma, só de quem não usa o padrão
 }
 
@@ -98,6 +102,17 @@ class Dictionary:
         for pattern, new in self._rules:
             text = pattern.sub(lambda _m: new, text)
         return text
+
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.lower().replace("ı", "i"))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def mentions(words: str, *texts) -> bool:
+    """Algum texto tem uma das palavras (separadas por vírgula)? Não liga para acentos nem maiúsculas."""
+    wanted = [_plain(w).strip() for w in words.split(",") if w.strip()]
+    return any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", _plain(text)) for text in texts for w in wanted)
 
 
 def save_history(name: str, text: str, folder: Path = HOME / "historico") -> str:

@@ -1,4 +1,4 @@
-"""Caixinha de resposta por cima do jogo (Ctrl+Alt+T)."""
+"""Caixinha de resposta por cima do jogo."""
 import ctypes
 import sys
 import tkinter as tk

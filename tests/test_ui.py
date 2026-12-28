@@ -8,6 +8,7 @@ import customtkinter as ctk
 from rike.app import App, fit_to_screen, set_icon
 from rike.pipeline import Caption
 from rike.tooltip import Tooltip
+from rike.history import Line
 
 SHOTS = ROOT / "shots"; SHOTS.mkdir(exist_ok=True)
 if sys.platform == "win32":
@@ -103,7 +104,7 @@ def steps():
     drawn = []; original = app.overlay.show; app.overlay.show = lambda *a: drawn.append(a[2])
     def arrive(text, chat, game):
         app.show_caption(app.session, Caption(9000 + len(app.entries), "Mehmet", text, True, 0.0, chat, game))
-        assert app.entries[-1][2] == text  # o histórico recebe sempre
+        assert app.entries[-1].text == text  # o histórico recebe sempre
     app.set_game_place("historico")
     arrive("jogo 1", True, True); arrive("ts 1", True, False); arrive("voz 1", False, False)
     app.set_game_place("junto"); app.set("chat_history_only", True)
@@ -132,6 +133,76 @@ def steps():
     assert .33 < app.panes.sash_coord(0)[0] / app.panes.winfo_width() < .37
     app.toggle_split(); assert app.history is app.game_history and "frota chegando 2" in app.history.text.get("1.0", "end")
     app.set_game_place("junto"); root.update(); assert not app.game_overlay.win.winfo_ismapped()
+    # frases de Ao vivo: de novo, responder, corrigir, destacar
+    from types import SimpleNamespace as NS
+    from rike import engine
+    def pump(n=12):
+        for _ in range(n): root.update(); time.sleep(.05)
+    app.show_tab("Ao vivo"); app.entries.clear(); app.config["mark"], app.config["mark_words"] = True, "Rike, munição"; app._lists()
+    def say(name, text, source, language, game=False, who=(), n=[500]):
+        n[0] += 1
+        app.show_caption(app.session, Caption(n[0], name, text, True, .1, game, game, source, language, "offline", who)); return app.entries[-1]
+    a = say("Mehmet", "A bala do lado direito acabou, irmão.", "Sağ tarafın mermisi bitti kardeşim.", "tr")
+    b = say("[TUR] Kaptan", "Vamos para a ilha.", "xq vamos a la isla", "es", True, ("281", "sTaougC"))
+    m = say("Veli", "Estou sem munição!", "Mermim yok!", "tr"); say("Ana", "Já está em português.", "x", "pt")
+    say("Mehmet", "Vamos pelo lado direito, eles estão lá.", "Sağdan gidelim, oradalar.", "tr")
+    assert m.marked and not a.marked; pump()
+    h, t = app.history, app.history.text
+    tag = lambda line: next(k for k, v in h.lines.items() if v is line)
+    def point(line, again):
+        begin, end = map(str, t.tag_ranges(tag(line))); spot = str(t.tag_nextrange("again", begin, end)[0]) if again else f"{end} - 8c"
+        x, y, w, hh = t.bbox(spot); return NS(x=x + 2, y=y + hh // 2, x_root=t.winfo_rootx() + x, y_root=t.winfo_rooty() + y)
+    assert not app.can_retry(app.entries[3]) and "↻" not in t.get(*t.tag_ranges(tag(app.entries[3])))
+    calls = []; engine.google = lambda text, x, y: calls.append((text, x, y)) or "As balas da direita acabaram, irmão."
+    e = point(a, True); h._moved(e); assert h.hover == tag(a); h._explain(h.hover); shot("25-frase"); assert h.balloon.win.winfo_ismapped()
+    h._clicked(e); assert a.busy and "…" in t.get(*t.tag_ranges(tag(a))); pump()
+    assert calls == [("Sağ tarafın mermisi bitti kardeşim.", "tr", "pt")] and a.text == "As balas da direita acabaram, irmão." and a.engine == "google"
+    assert "As balas da direita" in t.get("1.0", "2.0") and "acabou" not in t.get("1.0", "end") and any("As balas" in c[2] for c in app.overlay.captions.values()) is (a.key in app.overlay.captions)
+    app.translator = Fake(); h._clicked(point(a, True)); pump(); assert a.engine == "offline" and a.text.startswith("tr>pt:Sağ")  # volta para o PC
+    app.retry(b); pump(); assert calls[-1] == ("porque vamos a la isla", "es", "pt") and b.engine == "google"
+    def broken(*a): raise OSError("sem internet")
+    engine.google = broken; before = a.text; app.retry(a); pump(); assert a.text == before and not a.busy and app.notice.cget("text")
+    h._clicked(point(b, False)); assert app.reply_language == "Espanhol" == app.reply_menu.get()
+    fix = app.fix_text(a); shot("26-corrigir"); fix.entry.delete(0, "end"); fix.entry.insert(0, "Acabou a munição da direita."); fix.done()
+    assert a.text == "Acabou a munição da direita." and a.marked and pipe.translate("sağ tarafın mermisi bitti kardeşim", "tr") != (a.text, "")
+    pipe.corrections = app.corrections; assert pipe.translate("sağ tarafın mermisi bitti kardeşim", "tr") == (a.text, "")
+    fix = app.fix_nick(b); fix.entry.delete(0, "end"); fix.entry.insert(0, "[TUR] Reis"); fix.done()
+    assert b.name == "[TUR] Reis" and app.corrections.nick("281", "sTaoug") == "[TUR] Reis" and "Reis" in t.get("1.0", "end") and "Kaptan" not in t.get("1.0", "end")
+    lines = t.get("1.0", "end").strip().split("\n"); assert len(lines) == 5 and "Reis" in lines[1] and "last" in t.tag_names("5.30") and "last" not in t.tag_names("2.30"), lines
+    fix = app.fix_text(a); fix.close(); app.corrections.set_phrase(a.source, "tr", "pt", ""); assert app.corrections.phrase(a.source, "tr", "pt") is None
+    app.root.tk.call("set", "x", 1); opened = []; import tkinter; real = tkinter.Menu.tk_popup; tkinter.Menu.tk_popup = lambda self, *a: opened.append(self.index("end"))
+    h._menu(point(b, False)); assert opened == [5], opened; tkinter.Menu.tk_popup = real
+    app.toggle_split(); pump(); shot("27-dividido"); assert "Reis" in app.game_history.text.get("1.0", "end"); app.toggle_split(); pump()
+    root.geometry("890x600"); pump(); right = app.split_button.winfo_rootx() + app.split_button.winfo_width(); print("botão", right, root.winfo_rootx() + root.winfo_width(), flush=True)
+    assert right <= root.winfo_rootx() + root.winfo_width() and app.split_button.winfo_width() >= app.split_button.winfo_reqwidth() - 1; root.geometry("900x640")
+    app.config["mark"] = False; app.reply.delete(0, "end")
+    # atalhos à escolha
+    app.show_tab("Ajustes"); app.capture_key("hide"); assert app.key_rows["hide"][0].cget("text").startswith("Aperte")
+    if sys.platform != "win32":
+        key = lambda sym, state: app._key_pressed(NS(keysym=sym, state=state))
+        key("s", 12); assert app.capturing and app.notice.cget("text")  # já é de Iniciar
+        key("k", 0); assert app.capturing
+        key("k", 12); assert app.key_of("hide") == "Ctrl+Alt+K" and not app.capturing
+        app.capture_key("hide"); key("BackSpace", 0); assert app.key_of("hide") == "" and app.key_rows["hide"][0].cget("text") == "Nenhum"
+        app.capture_key("move"); app.show_tab("Ao vivo"); assert not app.capturing
+    else: app.stop_capture()
+    app.show_tab("Ajustes"); app.keys_busy({"move"}); assert app.key_rows["move"][1].cget("text")
+    box = app.key_rows["start"][0].master.master; assert box is app.key_rows["hide"][0].master.master; pump(); box = box._parent_canvas; box.yview_moveto(.32); shot("28-atalhos"); app.keys_busy(set())
+    # junto com o TeamSpeak
+    did = []; app.running = False; app.toggle = lambda: (did.append("inicia"), setattr(app, "running", True)); app.stop = lambda: (did.append("para"), setattr(app, "running", False))
+    app.teamspeak_seen(True); assert not did; app.config["auto_start"] = True; app.teamspeak = False
+    for seen in (False, True, True): app.teamspeak_seen(seen)
+    app.running = False; app.teamspeak_seen(True); assert did == ["inicia"]  # parou à mão: não insiste
+    app.running = True; app.teamspeak_seen(False); assert did == ["inicia", "para"]
+    app.running = True; app.teamspeak_seen(False); assert did == ["inicia", "para"]  # iniciou antes de abrir o TeamSpeak
+    del app.toggle, app.stop; app.config["auto_start"] = False
+    # atualizar com um botão
+    from rike import update as updater
+    app.show_update("9.9", "https://github.com/riqe05/RikeTranslator/releases", ("u", "h")); app.show_tab("Ao vivo"); shot("29-atualizar")
+    closed = []; app.close = lambda: closed.append(1); keep = updater.install, updater.open_folder
+    updater.install = lambda *a: a; updater.open_folder = closed.append
+    app.install_update("9.9", "https://x", "u", "h"); pump(); assert closed == [("9.9", "u", "h"), 1], closed
+    updater.install, updater.open_folder = keep; del app.close; app.updating = False; app.close_banner(app.update_banner); app.notice.configure(text="")
     app.running = False
     app.show_tab("Ajustes")
     from rike import app as app_module
@@ -155,7 +226,7 @@ def steps():
     app.set("light_mode", True); app.toggle(); app.set("light_mode", False); app.toggle()
     assert asked == [True, "start"], asked
     del app.load_models, app.start
-    for _ in range(250): app._write("12:00", "Mehmet", "x", "")
+    for _ in range(250): app._write(Line("12:00", "Mehmet", "x"))
     tip = Tooltip(app.start_button, lambda: "Balão"); tip.show(); root.update(); assert tip.win.winfo_ismapped(); tip.hide()
     app.set_ui_language("en")
     for _ in range(10): root.update(); time.sleep(.05)
@@ -168,8 +239,30 @@ def steps():
         app.set_listening(False); app.on_close(); root.update()
         assert root.state() == "withdrawn"; app.on_tray("open"); root.update(); assert root.state() == "normal"
         from rike.hotkeys import Listener
-        listener = Listener(lambda a: None); listener.start(); listener.set_enabled("reply", False); listener.set_enabled("reply", True)
-        assert listener.ready.is_set()
+        import ctypes
+        from rike.hotkeys import DEFAULT_KEYS
+        busy, hits = [], []
+        listener = Listener(hits.append, DEFAULT_KEYS, busy.append); listener.start(); assert listener.ready.wait(3)
+        def wait(check):
+            for _ in range(60):
+                root.update(); time.sleep(.05)
+                if check(): return True
+        first = busy[-1]; print("atalhos ocupados:", first, flush=True)
+        rival_busy = []; rival = Listener(lambda a: None, {"start": "Ctrl+Alt+F7"}, rival_busy.append); rival.start(); rival.ready.wait(3); assert rival_busy == [set()]
+        listener.apply({"start": "Ctrl+Alt+F7", "hide": "Ctrl+Shift+F8", "move": ""}); assert wait(lambda: busy[-1] == {"start"}), busy
+        rival.apply({}); assert wait(lambda: len(rival_busy) == 2)
+        listener.apply({"start": "Ctrl+Alt+F7", "hide": "Ctrl+Shift+F8"}); assert wait(lambda: busy[-1] == set() and len(busy) == 3), busy
+        press = ctypes.windll.user32.keybd_event
+        for code in (0x11, 0x12, 0x76): press(code, 0, 0, 0)
+        for code in (0x76, 0x12, 0x11): press(code, 0, 2, 0)
+        assert wait(lambda: hits == ["start"]), hits
+        listener.apply({}); assert wait(lambda: len(busy) == 4)
+        # escolher as teclas na tela, com o teclado de verdade
+        app.hotkeys = listener; app.show_tab("Ajustes"); root.focus_force(); root.update(); app.capture_key("hide"); wait(lambda: False)
+        if root.focus_displayof():
+            for code in (0x11, 0x12, 0x4B): press(code, 0, 0, 0)
+            for code in (0x4B, 0x12, 0x11): press(code, 0, 2, 0)
+            assert wait(lambda: app.key_of("hide") == "Ctrl+Alt+K"), app.config["hotkeys"]; print("teclas escolhidas OK", flush=True)
     app.close()
 
 def run():

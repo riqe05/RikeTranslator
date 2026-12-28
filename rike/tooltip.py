@@ -4,6 +4,32 @@ import customtkinter as ctk
 from . import theme
 
 
+class Balloon:
+    """Caixinha de texto por cima da janela. `rows`: (texto, tamanho, cor)."""
+
+    def __init__(self, area, rows, x: int, below: int, above: int = None):
+        """Abre embaixo (`below`); se não couber na tela, em cima (`above`)."""
+        win = self.win = ctk.CTkToplevel(area, fg_color=theme.BORDER)
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        box = ctk.CTkFrame(win, fg_color=theme.SELECTED, corner_radius=0)
+        box.pack(padx=1, pady=1)
+        for number, (text, size, color) in enumerate(rows):
+            theme.label(box, text, size, color, wraplength=360 if len(rows) > 1 else 280, height=size + 6).pack(
+                fill="x", padx=12, pady=(8 if number == 0 else 1, 8 if number == len(rows) - 1 else 1))
+        win.update_idletasks()
+        root = area.winfo_toplevel()
+        x = min(x, root.winfo_rootx() + root.winfo_width() - win.winfo_reqwidth() - 8)
+        if above is not None and below + win.winfo_reqheight() > win.winfo_screenheight():
+            below = above - win.winfo_reqheight()
+        win.geometry(f"+{x}+{below}")
+        win.deiconify()
+
+    def close(self) -> None:
+        self.win.destroy()
+
+
 class Tooltip:
     def __init__(self, area, text):
         self.area, self.text = area, text  # `text` é uma função, porque a explicação muda com a opção escolhida
@@ -38,18 +64,9 @@ class Tooltip:
         self.job = None
         if self.win or not self.area.winfo_ismapped():
             return
-        win = self.win = ctk.CTkToplevel(self.area, fg_color=theme.BORDER)
-        win.withdraw()
-        win.overrideredirect(True)
-        win.attributes("-topmost", True)
-        box = ctk.CTkFrame(win, fg_color=theme.SELECTED, corner_radius=0)
-        box.pack(padx=1, pady=1)
-        theme.label(box, self.text(), 12, theme.TEXT, wraplength=280).pack(padx=12, pady=8)
-        win.update_idletasks()
-        root = self.area.winfo_toplevel()
-        x = min(self.area.winfo_rootx(), root.winfo_rootx() + root.winfo_width() - win.winfo_reqwidth() - 8)
-        win.geometry(f"+{x}+{self.area.winfo_rooty() + self.area.winfo_height() + 6}")
-        win.deiconify()
+        self.balloon = Balloon(self.area, [(self.text(), 12, theme.TEXT)], self.area.winfo_rootx(),
+                               self.area.winfo_rooty() + self.area.winfo_height() + 6)
+        self.win = self.balloon.win
 
     def hide(self) -> None:
         self._cancel()

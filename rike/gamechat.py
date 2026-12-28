@@ -128,7 +128,9 @@ class Names:
     """Apelidos enfeitados saem diferentes a cada leitura. O número da pessoa não muda: juntando as
     leituras dele, fica a mais confiável."""
 
-    def __init__(self):
+    def __init__(self, corrections=None):
+        self.corrections = corrections  # nicks que a pessoa corrigiu à mão
+        self.shown: dict = {}  # nome mostrado -> (número, nick lido), para poder corrigir
         self.people: dict = {}  # número -> [leituras de cada pessoa]
         self.tags: Counter = Counter()
         self.fixed: dict = {}  # nome já mostrado de cada pessoa: não fica mudando na tela
@@ -161,10 +163,17 @@ class Names:
         groups.append(deque([(tag, nick)], maxlen=40))
 
     def best(self, number: str, name: str) -> str:
+        shown, nick = self._best(number, name)
+        right = self.corrections and self.corrections.nick(number, nick)
+        self.shown[right or shown] = number, nick
+        return right or shown
+
+    def _best(self, number: str, name: str) -> tuple:
+        """(nome completo, só o nick)"""
         tag, nick = self.split(name)
         groups = self.people.get(number, [])
         if not groups:
-            return name
+            return name, name
         readings = max(groups, key=lambda r: max(_alike(nick, other) for _tag, other in r))
         nicks = Counter(other for _tag, other in readings)
         # a que mais se parece com todas as outras; no empate, a mais completa
@@ -177,13 +186,13 @@ class Names:
             nick = tr("Jogador {n}", n=number)
         tags = Counter(t for t, _nick in readings if t)
         if not tags:
-            return nick
+            return nick, nick
         tag = tags.most_common(1)[0][0]
         for known, seen in self.tags.most_common(12):  # "OZ" e "BZ" são o clã BOZ, bem mais comum
             if seen >= 4 * self.tags[tag] and len(known) > len(tag) and _alike(known, tag) >= 0.7:
                 tag = known
                 break
-        return f"[{tag}] {nick}"
+        return f"[{tag}] {nick}", nick
 
 
 def same_message(old: str, new: str) -> bool:
@@ -301,11 +310,11 @@ def grab(region):
 
 class GameChat(threading.Thread):
     def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, light=False,
-                 numbered=False, on_numbered=lambda: None):
+                 numbered=False, on_numbered=lambda: None, corrections=None):
         super().__init__(daemon=True, name="chat-do-jogo")
         self.region, self.on_message, self.on_error = region, on_message, on_error
         self.reader, self.capture, self.light, self.every = reader, capture, light, 3.0 if light else 1.2
-        self.memory, self.names = Memory(), Names()
+        self.memory, self.names = Memory(), Names(corrections)
         self.numbered, self.on_numbered = numbered, on_numbered  # este chat tem "número | nome:"?
         self.halted = threading.Event()
         self.last = None

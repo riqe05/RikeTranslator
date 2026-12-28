@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.4
+﻿RIKETRANSLATOR 3.5
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -20,23 +20,33 @@ Depois é só Iniciar. O chat precisa ficar aberto e a legenda fora dessa área.
 Lê inglês, espanhol e turco, sem enviar imagens para a internet.
 Para não ocupar a legenda, use "Só no histórico" (há uma opção para cada
 chat). Em Chat do jogo, "Em outro lugar" dá a ele uma legenda separada.
-Em Ao vivo, "Dividir" põe o TeamSpeak de um lado e o chat do jogo do outro.
+Em Ao vivo, "Dividir TS3 / Jogo" põe o TeamSpeak de um lado e o chat do jogo do outro.
+
+Frases em Ao vivo
+Pare o mouse numa frase para ver o que foi dito no idioma original.
+↻ traduz de novo com o outro tradutor (com o Google, a frase é enviada a ele).
+Clique na frase para responder no idioma daquela pessoa.
+Botão direito corrige a tradução ou o nick; o app lembra da correção.
+Em Ajustes > Destaques, escolha palavras que deixam a frase em laranja.
 
 PC mais fraco
 Ajustes > Modo leve. Usa modelos menores (outro download na primeira vez) e pesa
 menos no jogo. A tradução fica mais simples e a legenda sai no fim da frase.
 
-Atalhos: Ctrl+Alt+S iniciar/parar, Ctrl+Alt+R o que ele disse?,
+Atalhos (dá para trocar em Ajustes > Atalhos):
+         Ctrl+Alt+S iniciar/parar, Ctrl+Alt+R o que ele disse?,
          Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda,
          Ctrl+Alt+T responder (caixinha por cima do jogo).
 No CS2 use "tela cheia em janela".
 No TeamSpeak desligue o pacote de sons.
 
-Arquivos (histórico, dicionário, log): %USERPROFILE%\.rike-translator
+Arquivos (histórico, dicionário, correções, log): %USERPROFILE%\.rike-translator
 Erro? Ajustes > Copiar registro de erro. Se o app nem abrir, mande o arquivo
 rike.log (ou instalacao.log) dessa pasta.
 
-Ao abrir, o app consulta o GitHub para avisar se há versão nova.
+Ao abrir, o app consulta o GitHub para avisar se há versão nova. O botão
+"Atualizar" baixa a versão numa pasta ao lado desta e abre. A pasta antiga fica
+como cópia: para voltar a ela, apague a pasta nova.
 Na opção Google, o texto reconhecido, o dos chats e o que você digita na
 resposta são enviados ao Google.
 Modelos: Whisper (MIT) e NLLB-200 (CC BY-NC 4.0, uso não comercial).
@@ -50,6 +60,8 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.5 - frases em Ao vivo: traduzir de novo, ver a original, responder com um clique, corrigir tradução e nick,
+      destacar palavras; atalhos à escolha; iniciar junto com o TeamSpeak; atualizar com um botão
 3.4 - chat do jogo: apelidos enfeitados mais estáveis, menos repetição e nada de ler outras janelas
 3.3 - frases de pessoas diferentes não se misturam mais; nomes certos com mais de um servidor no TeamSpeak
 3.2 - Ao vivo dividido entre TeamSpeak e chat do jogo; legenda do chat do jogo em outro lugar (opcionais)

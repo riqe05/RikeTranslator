@@ -9,6 +9,8 @@ from .i18n import tr
 
 DEFAULT_BACKGROUND = "#0c0d10"
 WRAP = 580
+KEYS = {"start": "Iniciar ou parar", "repeat": "O que ele disse?", "hide": "Esconder a legenda",
+        "move": "Mover a legenda", "reply": "Responder"}
 PLACES = {
     "junto": ("Junto com a voz", "As mensagens do jogo entram na mesma legenda das falas."),
     "separado": ("Em outro lugar", "O chat do jogo ganha uma legenda só dele. Letra, cor e transparência são as "
@@ -66,6 +68,14 @@ class Form:
         bar.pack(side="left", fill="x", expand=True)
         bar.set(self.app.config[key])
         self.note(hint)
+
+    def key(self, action: str) -> None:
+        line = self.row(KEYS[action])
+        button = theme.button(line, "", lambda: self.app.capture_key(action), width=170, height=32)
+        button.pack(side="left", padx=(0, 12))
+        note = theme.label(line, "", 13, theme.RED, height=18)
+        note.pack(side="left")
+        self.app.key_rows[action] = button, note
 
     def button(self, text: str, hint: str, command) -> None:
         line = ctk.CTkFrame(self.box, fg_color="transparent")
@@ -157,10 +167,29 @@ def settings(app, parent) -> None:
     line = form.row("Chave do ClientQuery")
     theme.entry(line, app.key, show="•", height=34).pack(side="left", fill="x", expand=True, padx=(0, 6))
     form.note("Liga os nomes de quem fala e o chat do TeamSpeak. Vale a partir do próximo Iniciar.")
-    form.toggle("Resposta rápida por atalho (Ctrl+Alt+T)", "popup",
+    form.toggle("Iniciar e parar junto com o TeamSpeak", "auto_start",
+                "A legenda liga sozinha quando o TeamSpeak abre e para quando ele fecha. O app precisa estar aberto.")
+    form.toggle("Resposta rápida por atalho", "popup",
                 "Abre uma caixinha em cima do jogo para escrever e copiar a tradução.", app.apply_popup)
     form.toggle("Ao fechar no X, continuar em segundo plano", "tray",
                 "O app fica perto do relógio e continua legendando.", app.apply_tray)
+
+    form.section("Atalhos")
+    form.note("Clique num atalho e aperte as teclas novas, com Ctrl ou Alt. Esc cancela e Backspace deixa sem atalho.")
+    for action in KEYS:
+        form.key(action)
+    app.refresh_keys()
+
+    form.section("Destaques")
+    form.toggle("Destacar frases com estas palavras", "mark",
+                "A frase aparece em laranja, na legenda e em Ao vivo.")
+    line = form.row("Seu nick e palavras")
+    words = theme.entry(line, height=34, placeholder_text=tr("Exemplo: Rike, ajuda, ilha"))
+    words.pack(side="left", fill="x", expand=True, padx=(0, 6))
+    if app.config["mark_words"]:
+        words.insert(0, app.config["mark_words"])
+    words.bind("<KeyRelease>", lambda _e: app.set("mark_words", words.get().strip()))
+    form.note("Separe por vírgula. Vale para a tradução e para a frase original.")
 
     form.section("Chat do TeamSpeak")
     form.toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat",
@@ -178,9 +207,8 @@ def settings(app, parent) -> None:
     form.button("Abrir assistente", "Refaz o passo a passo da primeira vez, com imagens.", app.open_wizard)
     form.button("Copiar registro de erro", "Copia os detalhes para pedir ajuda, sem a chave nem as conversas.",
                 app.copy_log)
-    form.button("Redefinir", "Volta os ajustes ao padrão. Mantém a chave, o histórico e o dicionário.",
+    form.button("Redefinir", "Volta os ajustes ao padrão. Mantém a chave, o histórico, o dicionário e as correções.",
                 app.reset_settings)
-    form.note("Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder")
 
 
 PAGES = {"Pessoas": people, "Legenda": captions, "Chat do jogo": game, "Ajustes": settings}

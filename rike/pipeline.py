@@ -7,6 +7,7 @@ from difflib import SequenceMatcher
 
 from . import gamechat, pirata
 from .config import AUTO, LANGUAGES
+from .corrections import Corrections
 from .i18n import tr
 
 
@@ -19,14 +20,20 @@ class Caption:
     delay: float
     chat: bool = False
     game: bool = False  # veio do chat do jogo
+    source: str = ""  # frase original
+    language: str = ""  # código do idioma original
+    engine: str = ""  # quem traduziu: offline, google ou "" (frase pronta ou corrigida)
+    who: tuple = ()  # chat do jogo: (número, nick lido)
 
 
 class Pipeline(threading.Thread):
-    def __init__(self, config, speakers, dictionary, recognizer, translator, on_caption, on_status):
+    def __init__(self, config, speakers, dictionary, recognizer, translator, on_caption, on_status,
+                 corrections=None):
         super().__init__(daemon=True, name="pipeline")
         self.config, self.speakers, self.dictionary = config, speakers, dictionary
         self.recognizer, self.translator = recognizer, translator
         self.on_caption, self.on_status = on_caption, on_status
+        self.corrections = corrections or Corrections()
         self.cv = threading.Condition()
         self.finals: deque = deque(maxlen=4)
         self.chats: deque = deque(maxlen=8)
@@ -51,9 +58,9 @@ class Pipeline(threading.Thread):
             self.chats.append((name, text[:600]))
             self.cv.notify()
 
-    def push_game(self, name: str, text: str) -> None:
+    def push_game(self, name: str, text: str, who: tuple = ()) -> None:
         with self.cv:
-            self.games.append((name, text[:600]))
+            self.games.append((name, text[:600], who))
             self.cv.notify()
 
     def stop(self) -> None:
@@ -96,24 +103,33 @@ class Pipeline(threading.Thread):
     def process_chat(self, name: str, text: str):
         chosen = self.config.language_of(name)
         source = self.heard.get(name, self.last_language) if chosen == AUTO else LANGUAGES[chosen][0]
-        out = self.dictionary.apply(self.translator.translate(text, source, self.target(), self.config["engine"], True))
-        return Caption(0, name, out, True, 0.0, True) if out else None
+        out, engine = self.translate(text, source)
+        return Caption(0, name, out, True, 0.0, True, False, text, source, engine) if out else None
 
-    def process_game(self, name: str, text: str):
+    def translate(self, text: str, source: str, final: bool = True, game: bool = False) -> tuple:
+        """(tradução, quem traduziu). O que a pessoa corrigiu à mão vem antes de tudo."""
+        target = self.target()
+        if right := self.corrections.phrase(text, source, target):
+            return right, ""
+        if game and target == "pt" and (ready := pirata.phrase(text, source)):
+            return self.dictionary.apply(ready), ""
+        engine = self.config["engine"]
+        out = self.translator.translate(pirata.expand(text, source) if game else text, source, target, engine, final)
+        if engine == "google" and (not final or time.monotonic() < getattr(self.translator, "blocked_until", 0)):
+            engine = "offline"  # o Google falhou e o PC assumiu
+        return self.dictionary.apply(out), engine
+
+    def process_game(self, name: str, text: str, who: tuple = ()):
         """Cada mensagem do jogo pode estar num idioma diferente."""
         # a própria legenda em cima do chat seria lida de volta
         if any(len(old) > 8 and SequenceMatcher(None, old.lower(), text.lower()).ratio() > 0.8 for old in self.shown):
             return None
         source = pirata.known(text) or gamechat.detect(text)
-        target = self.target()
-        if source == target:
+        if source == self.target():
             return None
-        out = pirata.phrase(text, source) if target == "pt" else None
-        if out is None:
-            out = self.translator.translate(pirata.expand(text, source), source, target, self.config["engine"], True)
-        out = self.dictionary.apply(out)
+        out, engine = self.translate(text, source, game=True)
         self.shown.append(out)
-        return Caption(0, name, out, True, 0.0, True, True) if out else None
+        return Caption(0, name, out, True, 0.0, True, True, text, source, engine, who) if out else None
 
     def process(self, segment):
         name = self.speakers.between(segment.begin, segment.end, self.config["ignored"])
@@ -123,9 +139,9 @@ class Pipeline(threading.Thread):
         if not text:
             return None
         self.last_language = self.heard[name] = language or detected
-        out = self.translator.translate(text, self.last_language, self.target(), self.config["engine"], segment.final)
-        out = self.dictionary.apply(out)
+        out, engine = self.translate(text, self.last_language, segment.final)
         if not out:
             return None
         return Caption(segment.number, name, out if segment.final else out.rstrip(" .!?") + "…",
-                       segment.final, time.monotonic() - segment.end)
+                       segment.final, time.monotonic() - segment.end, source=text,
+                       language=self.last_language, engine=engine)

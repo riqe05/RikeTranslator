@@ -31,10 +31,11 @@ def wrap(text: str, first_width: int, width: int, measure) -> list:
 
 
 def layout(captions: list, width: int, measure, measure_name) -> list:
-    """captions: [(nome, cor, texto)], da mais antiga para a mais nova. Devolve [(prefixo, cor, texto)]."""
+    """captions: [(nome, cor, texto, destaque)], da mais antiga para a mais nova.
+    Devolve [(prefixo, cor, texto, destaque)]."""
     rows = []
-    for name, color, text in captions:
+    for name, color, text, marked in captions:
         prefix = f"{name}: " if name else ""
         parts = wrap(text, width - measure_name(prefix), width, measure)
-        rows += [(prefix if i == 0 else "", color, part) for i, part in enumerate(parts)]
+        rows += [(prefix if i == 0 else "", color, part, marked) for i, part in enumerate(parts)]
     return rows[-MAX_LINES:]

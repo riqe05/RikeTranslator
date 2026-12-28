@@ -5,7 +5,7 @@ language = "pt"
 EN = {
     "Turco": "Turkish", "Inglês": "English", "Russo": "Russian", "Espanhol": "Spanish", "Alemão": "German",
     "Polonês": "Polish", "Árabe": "Arabic", "Francês": "French", "Italiano": "Italian", "Automático": "Automatic",
-    "No meu PC": "On my PC", "Google (reserva no PC)": "Google (PC as backup)",
+    "No meu PC": "On my PC", "Google": "Google", "Português": "Portuguese",
     "Rápida": "Fast", "Equilibrada": "Balanced", "Precisa": "Accurate",
     "Iniciar": "Start", "Parar": "Stop", "Ouvir em": "Listen in", "Tradução": "Translation", "Velocidade": "Speed",
     "Pessoas": "People", "Ajustes": "Settings",
@@ -49,11 +49,9 @@ EN = {
     "A prévia aparece depois que os modelos carregarem (aperte Iniciar).":
         "The preview shows up once the models are loaded (press Start).",
     "Redefinir": "Reset", "Ajustes redefinidos.": "Settings reset.",
-    "Voltar todos os ajustes ao padrão?\n\nA chave, o idioma do app, o histórico e o dicionário são mantidos.":
-        "Restore all settings to default?\n\nThe key, app language, history and dictionary are kept.",
+    "Voltar todos os ajustes ao padrão?\n\nA chave, o idioma do app, o histórico, o dicionário e as correções são mantidos.":
+        "Restore all settings to default?\n\nThe key, app language, history, dictionary and corrections are kept.",
     "Registro copiado. Cole na conversa com Ctrl+V.": "Log copied. Paste it with Ctrl+V.",
-    "Atalhos: Ctrl+Alt+S iniciar/parar · R o que ele disse? · H esconder · M mover · T responder":
-        "Hotkeys: Ctrl+Alt+S start/stop · R what did they say? · H hide · M move · T reply",
     "Algo deu errado.": "Something went wrong.",
     "Versão {v} disponível": "Version {v} is available", "Baixar": "Download",
     "Arraste para mover. Use a roda do mouse para a largura.": "Drag to move. Use the mouse wheel for width.",
@@ -72,8 +70,10 @@ EN = {
     "Idioma que as pessoas falam no TeamSpeak. Dá para mudar por pessoa em Pessoas.":
         "Language spoken on TeamSpeak. You can change it per person in People.",
     "Traduz sem internet. Nada sai do computador.": "Translates offline. Nothing leaves your computer.",
-    "Traduz as frases prontas pela internet. Alivia o PC, mas o texto é enviado ao Google.":
-        "Translates finished sentences online. Lighter on the PC, but the text is sent to Google.",
+    "Traduz as frases prontas pela internet; se ela falhar, o PC assume. Alivia o PC, mas o texto é "
+    "enviado ao Google.":
+        "Translates finished sentences online; your PC takes over if that fails. Lighter on the PC, but the text "
+        "is sent to Google.",
     "Mostra a legenda mais cedo. Pode cortar frases no meio e usa mais o PC.":
         "Shows captions sooner. It may split sentences and uses more of the PC.",
     "Meio-termo entre rapidez e tradução boa.": "Balance between speed and a good translation.",
@@ -109,7 +109,7 @@ EN = {
     "Em inglês, as legendas também saem em inglês.": "In English, captions are translated into English too.",
     "Liga os nomes de quem fala e o chat do TeamSpeak. Vale a partir do próximo Iniciar.":
         "Turns on speaker names and TeamSpeak chat. Applies the next time you press Start.",
-    "Resposta rápida por atalho (Ctrl+Alt+T)": "Quick reply hotkey (Ctrl+Alt+T)",
+    "Resposta rápida por atalho": "Quick reply hotkey",
     "Abre uma caixinha em cima do jogo para escrever e copiar a tradução.":
         "Opens a small box over the game to type and copy the translation.",
     "O app fica perto do relógio e continua legendando.": "The app stays near the clock and keeps captioning.",
@@ -119,12 +119,12 @@ EN = {
     "Refaz o passo a passo da primeira vez, com imagens.": "Repeats the first-time walkthrough, with pictures.",
     "Copia os detalhes para pedir ajuda, sem a chave nem as conversas.":
         "Copies details to ask for help, without your key or conversations.",
-    "Volta os ajustes ao padrão. Mantém a chave, o histórico e o dicionário.":
-        "Restores default settings. Keeps the key, history and dictionary.",
+    "Volta os ajustes ao padrão. Mantém a chave, o histórico, o dicionário e as correções.":
+        "Restores default settings. Keeps the key, history, dictionary and corrections.",
     "Sem placa NVIDIA.": "No NVIDIA card.",
     "Sem placa NVIDIA. Se ficar lento, ligue o Modo leve em Ajustes.":
         "No NVIDIA card. If it is slow, turn on Light mode in Settings.",
-    "Jogador {n}": "Player {n}", "Dividir": "Split", "Juntar": "Merge", "⚓ Chat do jogo": "⚓ Game chat", "TeamSpeak": "TeamSpeak",
+    "Jogador {n}": "Player {n}", "Dividir TS3 / Jogo": "Split TS3 / Game", "Juntar TS3 / Jogo": "Merge TS3 / Game", "⚓ Chat do jogo": "⚓ Game chat", "TeamSpeak": "TeamSpeak",
     "Mostra tudo na mesma lista.": "Shows everything in one list.",
     "Mostra o TeamSpeak de um lado e o chat do jogo do outro.": "Shows TeamSpeak on one side and game chat on the other.",
     "As falas e o chat do TeamSpeak aparecem aqui.": "TeamSpeak voice and chat show up here.",
@@ -139,6 +139,42 @@ EN = {
         "Drag it somewhere else; the mouse wheel changes the width. Click again to lock it.",
     "Essa legenda está em cima da área do chat. Mude de lugar para o app conseguir ler as mensagens.":
         "These captions cover the chat area. Move them so the app can read the messages.",
+    # frases de Ao vivo
+    "Clique para responder · botão direito para corrigir": "Click to reply · right-click to correct",
+    "Traduzir novamente com o Google": "Translate again with Google",
+    "Traduzir novamente no meu PC": "Translate again on my PC",
+    "A tradução saiu igual.": "The translation came out the same.",
+    "Não consegui traduzir de novo. Confira a internet.": "Could not translate again. Check your internet.",
+    "Respondendo a {name} em {language}.": "Replying to {name} in {language}.",
+    "Responder em {language}": "Reply in {language}", "Corrigir tradução…": "Correct translation…",
+    "Corrigir nick…": "Correct nickname…", "Copiar tradução": "Copy translation",
+    "Copiar frase original": "Copy original sentence", "Copiado!": "Copied!",
+    "Corrigir tradução": "Correct translation", "Corrigir nick": "Correct nickname",
+    "Quando essa mesma frase for ouvida ou lida de novo, o app usa a sua tradução.":
+        "When this same sentence is heard or read again, the app uses your translation.",
+    "Pronto. Essa frase vai sair sempre assim.": "Done. This sentence will always come out like that.",
+    "O app lembra do nick pelo número do jogador no chat.": "The app remembers the nickname by the player's chat number.",
+    "Nick corrigido.": "Nickname corrected.",
+    "Salvar": "Save", "Cancelar": "Cancel", "Esquecer correção": "Forget correction",
+    # atalhos, destaques e atualização
+    "Atalhos": "Hotkeys", "Iniciar ou parar": "Start or stop", "O que ele disse?": "What did they say?",
+    "Esconder a legenda": "Hide the captions", "Mover a legenda": "Move the captions", "Responder": "Reply",
+    "Clique num atalho e aperte as teclas novas, com Ctrl ou Alt. Esc cancela e Backspace deixa sem atalho.":
+        "Click a hotkey and press the new keys, with Ctrl or Alt. Esc cancels and Backspace leaves it empty.",
+    "Aperte as teclas…": "Press the keys…", "Nenhum": "None",
+    "Já é de outro programa.": "Used by another program.",
+    "{keys} já está em: {name}.": "{keys} is already used for: {name}.",
+    "Iniciar e parar junto com o TeamSpeak": "Start and stop with TeamSpeak",
+    "A legenda liga sozinha quando o TeamSpeak abre e para quando ele fecha. O app precisa estar aberto.":
+        "Captions turn on when TeamSpeak opens and stop when it closes. The app must be open.",
+    "Destaques": "Highlights", "Destacar frases com estas palavras": "Highlight sentences with these words",
+    "A frase aparece em laranja, na legenda e em Ao vivo.": "The sentence shows up in orange, in the captions and in Live.",
+    "Seu nick e palavras": "Your nickname and words", "Exemplo: Rike, ajuda, ilha": "Example: Rike, help, island",
+    "Separe por vírgula. Vale para a tradução e para a frase original.":
+        "Separate with commas. Checks both the translation and the original sentence.",
+    "Atualizar": "Update", "Baixando a versão {v}...": "Downloading version {v}...",
+    "Não consegui atualizar sozinho. Abri a página para você baixar.":
+        "Could not update automatically. I opened the page so you can download it.",
     # assistente
     "Assistente de primeira vez": "Setup assistant", "Passo {n} de {total}": "Step {n} of {total}",
     "1. Abra o TeamSpeak 3": "1. Open TeamSpeak 3", "TeamSpeak encontrado.": "TeamSpeak found.",

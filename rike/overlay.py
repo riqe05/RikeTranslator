@@ -7,6 +7,7 @@ from tkinter import font as tkfont
 
 from .i18n import tr
 from .layout import darken, is_light, key_color, layout
+from .theme import MARK
 
 PAD = 14
 
@@ -17,7 +18,7 @@ class Overlay:
         self.config, self.sample = config, sample
         self.key_x, self.key_bottom, self.key_width = f"{prefix}_x", f"{prefix}_bottom", f"{prefix}_width"
         self.start = 0.22 if prefix == "game_overlay" else None  # altura inicial na tela
-        self.captions: dict = {}  # número -> (nome, cor, texto)
+        self.captions: dict = {}  # número -> (nome, cor, texto, destaque)
         self.moving = False
         self.hidden = False
         self.until = 0.0
@@ -65,10 +66,11 @@ class Overlay:
         for window in (self.back, self.win):
             window.geometry(f"{width}x{height}+{x}+{bottom - height}")
 
-    def show(self, number: int, name: str, text: str, icon: str = "", color: str = None) -> None:
+    def show(self, number: int, name: str, text: str, icon: str = "", color: str = None,
+             marked: bool = False) -> None:
         self.captions.pop(-1, None)  # tira o exemplo
         color = color or self.config.color_for(name.split(" + ")[0])
-        self.captions[number] = (f"{icon} {name}".strip(), color, text)
+        self.captions[number] = (f"{icon} {name}".strip(), color, text, marked)
         for old in list(self.captions)[:-3]:  # na ordem em que chegaram
             del self.captions[old]
         self.until = time.monotonic() + self.config["fade_seconds"]
@@ -79,6 +81,13 @@ class Overlay:
         if self.captions:
             self.hidden = False
             self.until = time.monotonic() + max(6, self.config["fade_seconds"])
+            self.draw()
+
+    def replace(self, number: int, name: str, text: str) -> None:
+        """A frase foi traduzida de novo ou corrigida enquanto ainda estava na legenda."""
+        if number in self.captions:
+            _name, color, _text, marked = self.captions[number]
+            self.captions[number] = name, color, text, marked
             self.draw()
 
     def clear(self) -> None:
@@ -99,7 +108,7 @@ class Overlay:
     def preview(self) -> None:
         """Mostra a legenda por alguns segundos para conferir a aparência."""
         if not self.captions:
-            self.captions[-1] = (tr("Exemplo") if self.start is None else tr(self.sample), "#5ec8ff", tr("Assim vai ficar a legenda."))
+            self.captions[-1] = (tr("Exemplo") if self.start is None else tr(self.sample), "#5ec8ff", tr("Assim vai ficar a legenda."), False)
         self.repeat()
 
     def toggle_hidden(self) -> None:
@@ -122,7 +131,7 @@ class Overlay:
         bold = tkfont.Font(family="Segoe UI", size=size, weight="bold")
         items = list(self.captions.values())
         if self.moving:  # o aviso indica o modo, sem borda
-            items = [(tr(self.sample), "#5ec8ff", tr("Arraste para mover. Use a roda do mouse para a largura."))]
+            items = [(tr(self.sample), "#5ec8ff", tr("Arraste para mover. Use a roda do mouse para a largura."), False)]
         rows = layout(items, self.config[self.key_width] - 2 * PAD, normal.measure, bold.measure)
         line = normal.metrics("linespace")
         self.canvas.delete("all")
@@ -136,12 +145,13 @@ class Overlay:
         else:
             self.canvas.configure(bg=background)
         self.apply_alpha()
-        for i, (prefix, color, text) in enumerate(rows):
+        for i, (prefix, color, text, marked) in enumerate(rows):
             y = PAD // 2 + i * line
             if prefix:
                 color = darken(color) if light else color
                 self.canvas.create_text(PAD, y, text=prefix, anchor="nw", fill=color, font=bold)
-            self.canvas.create_text(PAD + bold.measure(prefix), y, text=text, anchor="nw", fill="#000000" if light else "#ffffff", font=normal)
+            self.canvas.create_text(PAD + bold.measure(prefix), y, text=text, anchor="nw", font=normal,
+                                    fill=(darken(MARK) if light else MARK) if marked else "#000000" if light else "#ffffff")
         self._place(len(rows) * line + PAD)
         for window in (self.back, self.win):
             window.deiconify()

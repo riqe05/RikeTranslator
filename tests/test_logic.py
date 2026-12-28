@@ -178,8 +178,62 @@ c.reset(); assert c["people_languages"] == {}
 
 assert update.numbers("v2.0") == (2, 0, 0) and update.numbers("2.0.1") > update.numbers("2.0")
 rel = {"tag_name": "v2.1", "html_url": "https://github.com/riqe05/RikeTranslator/releases/tag/v2.1"}
-assert update.newer(rel, "2.0")[0] == "2.1" and update.newer(rel, "2.1") is None
+assert update.newer(rel, "2.0") == ("2.1", rel["html_url"], None) and update.newer(rel, "2.1") is None
 assert update.newer(dict(rel, html_url="https://exemplo.com/x"), "2.0") is None
+
+# atualizar com um botão: pasta nova ao lado, conferida, sem mexer na atual
+import hashlib, io, zipfile
+def package(version, inner=None, extra=None):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        top = f"RikeTranslator v{version}"
+        z.writestr(f"{top}/rike/__init__.py", f'__version__ = "{inner or version}"\n'); z.writestr(f"{top}/RikeTranslator.bat", "x")
+        if extra: z.writestr(extra, "x")
+    return data.getvalue()
+def refused(*args, **kw):
+    try: update.install(*args, **kw)
+    except (ValueError, OSError): return True
+parent = pathlib.Path(tempfile.mkdtemp()); good = package("9.1"); sha = lambda d: hashlib.sha256(d).hexdigest()
+page = "https://github.com/riqe05/RikeTranslator/releases/download/v9.1/RikeTranslator-v9.1.zip"
+asset = {"name": "RikeTranslator-v9.1.zip", "browser_download_url": page, "digest": "sha256:" + sha(good)}
+rel9 = {"tag_name": "v9.1", "html_url": rel["html_url"], "assets": [asset]}
+assert update.newer(rel9, "3.5")[2] == (page, sha(good))
+assert update.newer(dict(rel9, assets=[dict(asset, digest=None)]), "3.5")[2] is None
+assert update.newer(dict(rel9, assets=[dict(asset, browser_download_url="https://exemplo.com/a.zip")]), "3.5")[2] is None
+assert refused("9.1", page, "0" * 64, parent, lambda a: good)                                                  # baixou outra coisa
+for bad in (package("9.1", "9.0"), package("9.1", extra="RikeTranslator v9.1/../fora.txt"), package("9.1", extra="outro.txt")):
+    assert refused("9.1", page, sha(bad), parent, lambda a: bad)
+assert not list(parent.iterdir()) and refused("../x", page, sha(good), parent, lambda a: good) and update.replacement("3.5") is None
+folder = update.install("9.1", page, sha(good), parent, lambda a: good)
+assert folder == parent / "RikeTranslator v9.1" and [x.name for x in parent.iterdir()] == [folder.name] and update.version_in(folder) == "9.1"
+assert update.install("9.1", page, sha(good), parent, None) == folder                                          # já estava lá
+assert update.replacement("3.5") == folder and update.replacement("9.1") is None
+import shutil; shutil.rmtree(folder); assert update.replacement("3.5") is None                                  # apagou a nova: fica na antiga
+folder.mkdir(); assert refused("9.1", page, sha(good), parent, lambda a: good)                                 # não mexe em pasta alheia
+
+# correções, destaques e atalhos
+from rike.corrections import Corrections
+from rike.config import mentions
+from rike import hotkeys
+from rike.gamechat import Names
+path = pathlib.Path(tempfile.mkdtemp()) / "c.json"; k = Corrections(path)
+k.set_phrase("Gel, buraya!", "tr", "pt", "Vem cá!"); k.set_nick("281", "sTaougC", "[TUR] Reis"); k = Corrections(path)
+assert k.phrase("gel buraya", "tr", "pt") == "Vem cá!" and k.phrase("gel buraya", "tr", "en") is None and k.phrase("gel", "tr", "pt") is None
+assert k.nick("281", "sTaoug") == "[TUR] Reis" and k.nick("281", "Kaptan") is None and k.nick("12", "sTaougC") is None
+k.set_nick("281", "sTaoug", "Reis 2"); assert k.nicks["281"] == [["sTaoug", "Reis 2"]]
+n = Names(k); n.see("281", "[TUR] sTaougC"); assert n.best("281", "[TUR] sTaougC") == "Reis 2" and n.shown["Reis 2"] == ("281", "sTaougC")
+k.set_nick("281", "sTaoug", ""); assert k.nick("281", "sTaoug") is None and n.best("281", "[TUR] sTaougC") == "[TUR] sTaougC"
+path.write_text("{estragado", encoding="utf-8"); assert Corrections(path).phrases == {} and path.with_suffix(".estragado.json").exists()
+c["engine"] = "google"
+class Web: blocked_until = 0; translate = lambda self, text, a, b, e, final=True: text
+p = Pipeline(c, who, d, Rec2(), Web(), None, print, Corrections(path)); who.name = ""
+got_ = p.process(seg); assert (got_.source, got_.language, got_.engine) == ("oi", "tr", "google")
+Web.blocked_until = time.monotonic() + 99; assert p.process_chat("a", "x").engine == "offline"; c["engine"] = "offline"
+assert mentions("Rike, ilha", "vamos para a ILHA!") and mentions("munição", "sem municao") and mentions("rike", "", "Rike'ye git") and not mentions("ilha", "maravilhas") and not mentions(" , ", "a")
+assert hotkeys.parse("Ctrl+Alt+S") == (3, 0x53) and hotkeys.parse("F9") == (0, 0x78) and hotkeys.parse("Shift+Num3") is None
+for bad in ("S", "F", "Shift+S", "Ctrl+", "", "Ctrl+Ç", "Num1"): assert hotkeys.parse(bad) is None, bad
+assert all(hotkeys.parse(combo) for combo in hotkeys.DEFAULT_KEYS.values())
+from rike.pages import KEYS; assert set(KEYS) == set(hotkeys.DEFAULT_KEYS) and all(x in i18n.EN for x in KEYS.values())
 
 c["api_key"] = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"
 logs.PATH.write_text(f"auth apikey={c['api_key']}\nerro em {pathlib.Path.home()}/x url ?client=gtx&q=segredo&a=1\n", encoding="utf-8")

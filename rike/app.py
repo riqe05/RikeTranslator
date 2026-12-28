@@ -12,11 +12,13 @@ from tkinter import colorchooser, messagebox
 
 import customtkinter as ctk
 
-from . import __version__, i18n, icons, logs, pages, theme, update
-from .audio import Capture, Segmenter
-from .config import AUTO, DEFAULT, HOME, LANGUAGES, Config, Dictionary, save_history
+from . import __version__, hotkeys, i18n, icons, logs, pages, pirata, theme, update
+from .audio import Capture, Segmenter, find_teamspeak
+from .config import AUTO, DEFAULT, HOME, LANGUAGES, Config, Dictionary, mentions, save_history
+from .corrections import Corrections
+from .fix import Fix
 from .gamechat import GameChat
-from .history import History
+from .history import History, Line
 from .i18n import tr
 from .overlay import Overlay
 from .popup import ReplyPopup
@@ -26,24 +28,32 @@ from .tooltip import Tooltip
 from .ts3 import Speakers, TS3Query
 from .wizard import Wizard
 
-ENGINES = {"offline": "No meu PC", "google": "Google (reserva no PC)"}
+ENGINES = {"offline": "No meu PC", "google": "Google"}
+CODES = {code: name for name, (code, _nllb) in LANGUAGES.items()} | {"pt": "Português"}
 TABS = ("Ao vivo", *pages.PAGES)
 GAME_COLOR = "#f2c14e"
 HINTS = {  # explicação de cada opção da parte de cima, conforme a escolha
     "Ouvir em": lambda v: "O app descobre o idioma a cada frase. Pode errar em frases curtas." if v == AUTO else
                           "Idioma que as pessoas falam no TeamSpeak. Dá para mudar por pessoa em Pessoas.",
     "No meu PC": "Traduz sem internet. Nada sai do computador.",
-    "Google (reserva no PC)": "Traduz as frases prontas pela internet. Alivia o PC, mas o texto é enviado ao Google.",
+    "Google": "Traduz as frases prontas pela internet; se ela falhar, o PC assume. Alivia o PC, mas o texto é "
+              "enviado ao Google.",
     "Rápida": "Mostra a legenda mais cedo. Pode cortar frases no meio e usa mais o PC.",
     "Equilibrada": "Meio-termo entre rapidez e tradução boa.",
     "Precisa": "Espera a pessoa terminar de falar. Traduz melhor, mas demora mais.",
 }
 
 
+def shorten(text: str) -> str:
+    """Mensagem comprida de chat não toma a legenda inteira."""
+    return text if len(text) <= 160 else text[:160].rstrip() + "…"
+
+
 class App:
     def __init__(self, root):
         self.root = root
         self.config, self.dictionary, self.speakers = Config(), Dictionary(), Speakers()
+        self.corrections = Corrections()
         i18n.set_language(self.config["ui_language"])
         self.inbox: queue.SimpleQueue = queue.SimpleQueue()
         self.light = False  # modo dos modelos carregados
@@ -52,13 +62,18 @@ class App:
         self.after_load: list = []
         self.status_text, self.names_text = tr("Pronto."), ""
         self.people: dict = {}
-        self.entries: list = []  # (hora, nome, texto, ícone: "" voz, ✉ TeamSpeak, ⚓ jogo)
+        self.entries: list = []  # Line, desde que o app abriu
         self.session = self.chats = 0
         self.tab = TABS[0]
         self.reply_language = self.config["language"] if self.config["language"] in LANGUAGES else "Turco"
         self.tray = self.wizard = self.hotkeys = None
         self.game = self.selector = None
         self.update_found = None
+        self.updating = False
+        self.teamspeak = self.auto_started = False  # para "Iniciar e parar junto com o TeamSpeak"
+        self.busy_keys: set = set()  # atalhos que outro programa já usa
+        self.capturing = None  # atalho que espera as teclas novas
+        self.key_rows: dict = {}
         self.main = None
         self.key = tk.StringVar(value=self.config["api_key"])
         self.key.trace_add("write", lambda *_: self.set("api_key", self.key.get().strip()))
@@ -141,7 +156,7 @@ class App:
         for title, values, current, command, width in (
                 ("Ouvir em", [*LANGUAGES, AUTO], self.config["language"], lambda v: self.set("language", v), 136),
                 ("Tradução", list(ENGINES.values()), ENGINES.get(self.config["engine"], ENGINES["offline"]),
-                 lambda v: self.set("engine", next(k for k, n in ENGINES.items() if n == v)), 214),
+                 lambda v: self.set("engine", next(k for k, n in ENGINES.items() if n == v)), 160),
                 ("Velocidade", list(Segmenter.SPEEDS), self.config["speed"], self.set_speed, 146)):
             card = ctk.CTkFrame(top, fg_color="transparent")
             card.pack(side="left", padx=(0, 14))
@@ -151,7 +166,7 @@ class App:
             names = {tr(v): v for v in values}
             Tooltip(card, lambda t=title, m=menu, n=names: tr(HINTS[t](n[m.get()]) if t in HINTS else HINTS[n[m.get()]]))
 
-        self.split_button = theme.button(top, "", self.toggle_split, width=78, height=32)
+        self.split_button = theme.button(top, "", self.toggle_split, width=138, height=32)
         self.split_button.pack(side="right", anchor="s")
         Tooltip(self.split_button, lambda: tr("Mostra tudo na mesma lista." if self.config["split_live"] else
                                               "Mostra o TeamSpeak de um lado e o chat do jogo do outro."))
@@ -162,8 +177,9 @@ class App:
                     12, theme.SOFT, bold=True, height=18).pack(fill="x", padx=18, pady=(12, 0))
         row = ctk.CTkFrame(reply, fg_color="transparent")
         row.pack(fill="x", padx=(10, 12), pady=(2, 0))
-        theme.menu(row, list(LANGUAGES), self.reply_language, self.set_reply_language, width=122,
-                   height=40, color=theme.SELECTED).pack(side="right", padx=(10, 0))
+        self.reply_menu = theme.menu(row, list(LANGUAGES), self.reply_language, self.set_reply_language, width=122,
+                                     height=40, color=theme.SELECTED)
+        self.reply_menu.pack(side="right", padx=(10, 0))
         self.reply = theme.entry(row, height=40, border_width=0, fg_color=theme.BG, placeholder_text=tr("Escreva aqui…"))
         self.reply.configure(font=theme.font(15))
         self.reply.pack(side="left", fill="x", expand=True)
@@ -181,13 +197,12 @@ class App:
         if self.lists is not None:
             self.lists.destroy()
         split = self.config["split_live"]
-        self.split_button.configure(text=tr("Juntar" if split else "Dividir"))
+        self.split_button.configure(text=tr("Juntar TS3 / Jogo" if split else "Dividir TS3 / Jogo"))
         self.lists = ctk.CTkFrame(self.live_page, fg_color="transparent")
         self.lists.pack(fill="both", expand=True)
-        color = self.config.color_for
         if not split:
             self.history = self.game_history = History(
-                self.lists, color, "O que as pessoas disserem aparece aqui.\nAperte Iniciar para começar.")
+                self.lists, self, "O que as pessoas disserem aparece aqui.\nAperte Iniciar para começar.")
         else:
             scale = ctk.ScalingTracker.get_widget_scaling(self.root)
             panes = self.panes = tk.PanedWindow(self.lists, orient="horizontal", bg=theme.SELECTED, bd=0,
@@ -200,12 +215,12 @@ class App:
                 side = tk.Frame(panes, bg=theme.BG)
                 panes.add(side, minsize=int(190 * scale), stretch="always")
                 theme.label(side, tr(title), 13, theme.MUTED, bold=True, height=20).pack(fill="x", padx=10)
-                boxes.append(History(side, color, empty, narrow=True))
+                boxes.append(History(side, self, empty, narrow=True))
             self.history, self.game_history = boxes
             panes.bind("<Configure>", lambda e: panes.after_idle(self._place_line, panes))
             panes.bind("<ButtonRelease-1>", lambda _e: self._keep_line())
         for entry in self.entries[-200:]:
-            self._write(*entry)
+            self._write(entry)
 
     def _place_line(self, panes) -> None:
         """Mantém a proporção quando a janela muda de tamanho."""
@@ -220,6 +235,8 @@ class App:
         self._lists()
 
     def show_tab(self, tab: str) -> None:
+        self.stop_capture()
+        self.key_rows = {}
         self.tab = tab
         for name, (item, images) in self.nav.items():
             chosen = name == tab
@@ -239,10 +256,161 @@ class App:
             self.history.bottom()
             self.game_history.bottom()
 
-    def _write(self, when: str, name: str, text: str, icon: str) -> None:
-        game = icon == "⚓"
-        color = GAME_COLOR if game else self.config.color_for(name.split(" + ")[0])
-        (self.game_history if game else self.history).write(when, name, text, icon, color)
+    def _line_place(self, line: Line) -> tuple:
+        if line.icon == "⚓":
+            return self.game_history, GAME_COLOR
+        return self.history, self.config.color_for(line.name.split(" + ")[0])
+
+    def _write(self, line: Line) -> None:
+        history, color = self._line_place(line)
+        history.write(line, color)
+
+    def _rewrite(self, line: Line) -> None:
+        history, color = self._line_place(line)
+        history.rewrite(line, color)
+        for overlay in self._captions():
+            overlay.replace(line.key, f"{line.icon} {line.name}".strip(),
+                            shorten(line.text) if line.icon else line.text)
+
+    # ---------- frases de Ao vivo ----------
+    def _target(self) -> str:
+        return "en" if self.config["ui_language"] == "en" else "pt"
+
+    @staticmethod
+    def language_name(code: str) -> str:
+        return tr(CODES[code]) if code in CODES else code.upper()
+
+    def can_retry(self, line: Line) -> bool:
+        return bool(line.source) and line.language != self._target()
+
+    def _other_engine(self, line: Line) -> str:
+        """O tradutor que não fez esta frase; o mesmo daria o mesmo resultado."""
+        return {"offline": "google", "google": "offline"}.get(line.engine, self.config["engine"])
+
+    def retry_text(self, line: Line) -> str:
+        return tr("Traduzir novamente com o Google" if self._other_engine(line) == "google" else
+                  "Traduzir novamente no meu PC")
+
+    def retry(self, line: Line, engine: str = "") -> None:
+        engine = engine or self._other_engine(line)
+        if line.busy or not self.can_retry(line):
+            return
+        if engine == "offline" and self.translator is None:
+            self.load_models(lambda: self.retry(line, engine))
+            return
+        line.busy = True
+        self._rewrite(line)
+        target, translator = self._target(), self.translator
+        text = pirata.expand(line.source, line.language) if line.icon == "⚓" else line.source
+
+        def work():
+            try:
+                if engine == "google":  # sem reserva: se falhar, a pessoa precisa saber
+                    from .engine import google
+                    out = google(text, line.language, target).strip()
+                else:
+                    out = translator.translate(text, line.language, target, "offline")
+                self.post(done, self.dictionary.apply(out) or line.text)
+            except Exception as e:
+                print(f"[de novo] {type(e).__name__}")
+                self.post(failed)
+
+        def done(out):
+            line.busy = False
+            same = out == line.text
+            line.text, line.engine = out, engine
+            self._mark(line)
+            self._rewrite(line)
+            self.notice.configure(text=tr("A tradução saiu igual.") if same else "", text_color=theme.MUTED)
+
+        def failed():
+            line.busy = False
+            self._rewrite(line)
+            self.notice.configure(text=tr("Não consegui traduzir de novo. Confira a internet."), text_color=theme.RED)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def reply_to(self, line: Line) -> None:
+        """Clique numa frase: a resposta rápida passa para o idioma daquela pessoa."""
+        name = CODES.get(line.language)
+        if name in LANGUAGES:
+            self.set_reply_language(name)
+            self.reply_menu.set(tr(name))
+            self.notice.configure(text=tr("Respondendo a {name} em {language}.", name=line.name, language=tr(name))
+                                  if line.name else tr("Responder em {language}", language=tr(name)),
+                                  text_color=theme.MUTED)
+        self.reply.focus_set()
+
+    def line_menu(self, line: Line, x: int, y: int) -> None:
+        """Botão direito numa frase."""
+        menu = tk.Menu(self.root, tearoff=False, bg=theme.CARD, fg=theme.TEXT, activebackground=theme.SELECTED,
+                       activeforeground=theme.TEXT, bd=0, font=(theme.FAMILY, 10))
+        if CODES.get(line.language) in LANGUAGES:
+            menu.add_command(label=tr("Responder em {language}", language=self.language_name(line.language)),
+                             command=lambda: self.reply_to(line))
+        if self.can_retry(line):
+            menu.add_command(label=self.retry_text(line), command=lambda: self.retry(line))
+            menu.add_command(label=tr("Corrigir tradução…"), command=lambda: self.fix_text(line))
+        if line.who:
+            menu.add_command(label=tr("Corrigir nick…"), command=lambda: self.fix_nick(line))
+        menu.add_command(label=tr("Copiar tradução"), command=lambda: self._copy_text(line.text))
+        if line.source:
+            menu.add_command(label=tr("Copiar frase original"), command=lambda: self._copy_text(line.source))
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _copy_text(self, text: str) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.notice.configure(text=tr("Copiado!"), text_color=theme.GREEN)
+
+    def fix_text(self, line: Line) -> Fix:
+        target = self._target()
+
+        def save(text):
+            self.corrections.set_phrase(line.source, line.language, target, text)
+            for other in self.entries:
+                if other.language == line.language and other.source and \
+                        self.corrections.phrase(other.source, other.language, target) == text:
+                    other.text, other.engine = text, ""
+                    self._mark(other)
+                    self._rewrite(other)
+            self.notice.configure(text=tr("Pronto. Essa frase vai sair sempre assim."), text_color=theme.GREEN)
+
+        def forget():
+            self.corrections.set_phrase(line.source, line.language, target, "")
+            self.retry(line, self.config["engine"])
+
+        fixed = self.corrections.phrase(line.source, line.language, target)
+        return Fix(self.root, tr("Corrigir tradução"), line.source, line.text,
+                   tr("Quando essa mesma frase for ouvida ou lida de novo, o app usa a sua tradução."),
+                   save, forget if fixed else None)
+
+    def fix_nick(self, line: Line) -> Fix:
+        def save(text):
+            self.corrections.set_nick(*line.who, text)
+            rename(text)
+            self.notice.configure(text=tr("Nick corrigido."), text_color=theme.GREEN)
+
+        def forget():
+            self.corrections.set_nick(*line.who, "")
+            rename(line.who[1])
+
+        def rename(name):
+            old = line.name
+            for other in self.entries:
+                if other.who and other.who[0] == line.who[0] and other.name == old:
+                    other.name = name
+                    self._rewrite(other)
+
+        return Fix(self.root, tr("Corrigir nick"), "", line.name,
+                   tr("O app lembra do nick pelo número do jogador no chat.") if line.who[0] else "",
+                   save, forget if self.corrections.nick(*line.who) else None)
+
+    def _mark(self, line: Line) -> None:
+        line.marked = self.config["mark"] and mentions(self.config["mark_words"], line.text, line.source)
 
     # ---------- avisos ----------
     def _banner(self, text: str, color: str, action: str, command):
@@ -266,10 +434,38 @@ class App:
             self.error_banner = self._banner(tr("Algo deu errado."), theme.RED, tr("Copiar registro de erro"),
                                              self.copy_log)
 
-    def show_update(self, version: str, url: str) -> None:
-        self.update_found = (version, url)
-        self.update_banner = self._banner(tr("Versão {v} disponível", v=version), theme.ACCENT, tr("Baixar"),
-                                          lambda: webbrowser.open(url))
+    def show_update(self, version: str, url: str, file: tuple = None) -> None:
+        self.update_found = (version, url, file)
+        self.update_banner = self._banner(
+            tr("Versão {v} disponível", v=version), theme.ACCENT, tr("Atualizar" if file else "Baixar"),
+            lambda: self.install_update(version, url, *file) if file else webbrowser.open(url))
+
+    def install_update(self, version: str, url: str, address: str, sha256: str) -> None:
+        """Baixa a versão nova numa pasta ao lado desta, abre e fecha a atual."""
+        if self.updating:
+            return
+        self.updating = True
+        self.notice.configure(text=tr("Baixando a versão {v}...", v=version), text_color=theme.MUTED)
+
+        def work():
+            try:
+                folder = update.install(version, address, sha256)
+                self.post(done, folder)
+            except Exception as e:
+                print(f"[atualizar] {type(e).__name__}: {e}")
+                self.post(failed)
+
+        def done(folder):
+            update.open_folder(folder)
+            self.close()
+
+        def failed():
+            self.updating = False
+            self.notice.configure(text=tr("Não consegui atualizar sozinho. Abri a página para você baixar."),
+                                  text_color=theme.RED)
+            webbrowser.open(url)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def update_status(self) -> None:
         color = theme.GREEN if self.listening else theme.RED
@@ -366,7 +562,7 @@ class App:
 
     def reset_settings(self) -> None:
         if not messagebox.askyesno(tr("Redefinir"), tr("Voltar todos os ajustes ao padrão?\n\nA chave, o idioma "
-                                   "do app, o histórico e o dicionário são mantidos."), parent=self.root):
+                                   "do app, o histórico, o dicionário e as correções são mantidos."), parent=self.root):
             return
         self.config.reset()
         self.reply_language = self.config["language"]
@@ -375,6 +571,7 @@ class App:
         if self.capture:
             self.capture.segmenter.set_speed(self.config["speed"])
         self.apply_popup()
+        self.apply_keys()
         self.apply_tray()
         self.game_overlay.clear()
         self.overlay.moving = self.overlay.hidden = self.game_overlay.hidden = False
@@ -403,8 +600,92 @@ class App:
     def apply_popup(self) -> None:
         if not self.config["popup"]:
             self.popup.close()
+        self.apply_keys()
+
+    # ---------- atalhos ----------
+    def key_of(self, action: str) -> str:
+        return self.config["hotkeys"].get(action, hotkeys.DEFAULT_KEYS[action])
+
+    def keys_in_use(self) -> dict:
+        return {action: self.key_of(action) for action in hotkeys.DEFAULT_KEYS if action != "reply" or self.config["popup"]}
+
+    def apply_keys(self) -> None:
         if self.hotkeys:
-            self.hotkeys.set_enabled("reply", self.config["popup"])
+            self.hotkeys.apply(self.keys_in_use())
+        self.refresh_keys()
+
+    def keys_busy(self, actions: set) -> None:
+        self.busy_keys = actions
+        self.refresh_keys()
+
+    def refresh_keys(self) -> None:
+        for action, (button, note) in self.key_rows.items():
+            if not button.winfo_exists():
+                continue
+            waiting = action == self.capturing
+            button.configure(text=tr("Aperte as teclas…") if waiting else self.key_of(action) or tr("Nenhum"),
+                             text_color=theme.ACCENT if waiting else theme.TEXT)
+            note.configure(text=tr("Já é de outro programa.") if action in self.busy_keys and not waiting else "")
+
+    def capture_key(self, action: str) -> None:
+        """Espera as teclas novas. Os atalhos ficam desligados para não dispararem durante a escolha."""
+        self.capturing = action
+        if self.hotkeys:
+            self.hotkeys.apply({})
+        self.root.focus_set()
+        self.root.bind("<KeyPress>", self._key_pressed)
+        self.refresh_keys()
+
+    def stop_capture(self) -> None:
+        if self.capturing:
+            self.capturing = None
+            self.root.unbind("<KeyPress>")
+            self.apply_keys()
+
+    def _key_pressed(self, event) -> str:
+        action = self.capturing
+        if event.keysym == "Escape":
+            self.stop_capture()
+        elif event.keysym == "BackSpace":
+            self.set_key(action, "")
+        elif combo := hotkeys.pressed(event):
+            taken = next((a for a in hotkeys.DEFAULT_KEYS if a != action and self.key_of(a) == combo), None)
+            if taken:
+                self.notice.configure(text=tr("{keys} já está em: {name}.", keys=combo, name=tr(pages.KEYS[taken])),
+                                      text_color=theme.RED)
+            else:
+                self.notice.configure(text="")
+                self.set_key(action, combo)
+        return "break"
+
+    def set_key(self, action: str, combo: str) -> None:
+        self.set("hotkeys", {**self.config["hotkeys"], action: combo})
+        self.stop_capture()
+
+    # ---------- junto com o TeamSpeak ----------
+    def watch_teamspeak(self) -> None:
+        """Thread que avisa quando o TeamSpeak abre ou fecha, só com a opção ligada."""
+        def work():
+            while True:
+                try:
+                    self.post(self.teamspeak_seen, self.config["auto_start"] and find_teamspeak() is not None)
+                except Exception as e:
+                    print(f"[teamspeak] {type(e).__name__}: {e}")
+                time.sleep(4)
+
+        threading.Thread(target=work, daemon=True, name="teamspeak").start()
+
+    def teamspeak_seen(self, open_now: bool) -> None:
+        opened, closed = open_now and not self.teamspeak, self.teamspeak and not open_now
+        self.teamspeak = open_now
+        if not self.config["auto_start"]:
+            self.auto_started = False
+        elif opened and not self.running and not self.loading:
+            self.toggle()
+            self.auto_started = True
+        elif not open_now and self.running and (closed or self.auto_started):
+            self.auto_started = False
+            self.stop()
 
     def apply_tray(self) -> None:
         if self.config["tray"] and self.tray is None:
@@ -550,7 +831,8 @@ class App:
             self.post(self.show_error)
 
         self.pipeline = Pipeline(self.config, self.speakers, self.dictionary, self.recognizer, self.translator,
-                                 lambda c: self.post(self.show_caption, session, c), failed)
+                                 lambda c: self.post(self.show_caption, session, c), failed,
+                                 self.corrections)
         self.capture = Capture(self.speakers, lambda n: n in self.config["ignored"], self.pipeline.push, status,
                                lambda level: self.post(self.set_level, level),
                                lambda on: self.post(self.set_listening, on), lambda: self.post(self.show_error))
@@ -601,15 +883,16 @@ class App:
 
         def message(name, text):
             if session == self.session and self.running:
-                pipeline.push_game(name, text)
+                pipeline.push_game(name, text, game.names.shown.get(name, ("", name)) if name else ())
 
         def failed(error):
             self.post(self.set_names, tr("Não consegui ler o chat do jogo: {e}", e=error))
             self.post(self.show_error)
 
-        self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
+        game = self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
                              numbered=self.config["chat_numbered"],
-                             on_numbered=lambda: self.post(self.set, "chat_numbered", True))
+                             on_numbered=lambda: self.post(self.set, "chat_numbered", True),
+                                    corrections=self.corrections)
         self.game.start()
 
     def _stop_game_chat(self) -> None:
@@ -657,9 +940,7 @@ class App:
             return
         if caption.chat:
             self.chats += 1
-            key, shown = -1 - self.chats, caption.text
-            if len(shown) > 160:
-                shown = shown[:160].rstrip() + "…"
+            key, shown = -1 - self.chats, shorten(caption.text)
         else:
             key, shown = session * 100000 + caption.number, caption.text
         icon = "⚓" if caption.game else "✉" if caption.chat else ""
@@ -668,16 +949,18 @@ class App:
             overlay = {"junto": self.overlay, "separado": self.game_overlay}.get(place)
         else:
             overlay = None if caption.chat and self.config["chat_history_only"] else self.overlay
+        line = Line(time.strftime("%H:%M"), caption.name, caption.text, icon, caption.source, caption.language,
+                    caption.engine, caption.who, key)
+        self._mark(line)
         if overlay:
-            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None)
+            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None, line.marked)
         if not caption.final:
             return
         if not caption.chat:
             self.set_status(tr("Ouvindo o TeamSpeak. Atraso: {delay} s", delay=f"{caption.delay:.1f}"))
         save_history(f"{icon} {caption.name}".strip(), caption.text)
-        entry = (time.strftime("%H:%M"), caption.name, caption.text, icon)
-        self.entries.append(entry)
-        self._write(*entry)
+        self.entries.append(line)
+        self._write(line)
         if self.wizard:
             self.wizard.caption_arrived()
 
@@ -762,11 +1045,28 @@ def set_icon(window) -> None:
         print(f"[icone] {type(e).__name__}: {e}")
 
 
+def only_one(wait: float) -> bool:
+    """False se o app já estiver aberto. `wait`: segundos de espera pela versão antiga, que está fechando."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    limit = time.monotonic() + wait
+    while True:
+        handle = kernel.CreateMutexW(None, False, "RikeTranslator")
+        if ctypes.get_last_error() != 183:
+            return True
+        kernel.CloseHandle(handle)
+        if time.monotonic() >= limit:
+            return False
+        time.sleep(0.3)
+
+
 def main() -> None:
     logs.setup()
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateMutexW(None, False, "RikeTranslator")
-    if ctypes.get_last_error() == 183:
+    if folder := update.replacement(__version__):  # já atualizou pelo botão: abre a versão nova
+        update.open_folder(folder)
+        return
+    if not only_one(20 if os.environ.pop("RIKE_WAIT", "") else 0):
         i18n.set_language(Config()["ui_language"])
         ctypes.windll.user32.MessageBoxW(
             None, tr("O RikeTranslator já está aberto. Veja o ícone perto do relógio."), "RikeTranslator", 0x40)
@@ -783,11 +1083,11 @@ def main() -> None:
     set_icon(root)
     root.report_callback_exception = lambda kind, value, tb: sys.excepthook(kind, value, tb)
     app = App(root)
-    from .hotkeys import Listener
-    app.hotkeys = Listener(lambda action: app.post(app.on_key, action),
-                           () if app.config["popup"] else ("reply",))
+    app.hotkeys = hotkeys.Listener(lambda action: app.post(app.on_key, action), app.keys_in_use(),
+                                   lambda actions: app.post(app.keys_busy, actions))
     app.hotkeys.start()
-    update.check(__version__, lambda version, url: app.post(app.show_update, version, url))
+    app.watch_teamspeak()
+    update.check(__version__, lambda *found: app.post(app.show_update, *found))
     if not app.config["wizard_done"]:
         root.after(600, app.open_wizard)
     root.mainloop()
