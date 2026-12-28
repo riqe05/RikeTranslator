@@ -893,7 +893,7 @@ class App:
         game = self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
                              numbered=self.config["chat_numbered"],
                              on_numbered=lambda: self.post(self.set, "chat_numbered", True),
-                                    corrections=self.corrections)
+                                    corrections=self.corrections, nicks=HOME / "nicks.json")
         self.game.start()
 
     def _stop_game_chat(self) -> None:

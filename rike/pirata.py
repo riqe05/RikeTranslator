@@ -10,7 +10,7 @@ ABBREVIATIONS = {
            "bn": "bien", "dnd": "dónde", "pa": "para", "toy": "estoy", "ta": "está", "aki": "aquí", "grax": "gracias",
            "xfa": "por favor", "boen": "bien"},
     "tr": {"slm": "selam", "mrb": "merhaba", "nbr": "ne haber", "tmm": "tamam", "tm": "tamam", "tşk": "teşekkürler",
-           "tsk": "teşekkürler", "kib": "kendine iyi bak", "bşy": "bir şey", "gelyon": "geliyor musun"},
+           "tsk": "teşekkürler", "kib": "kendine iyi bak", "bşy": "bir şey", "kank": "kanka", "knk": "kanka", "eywellah": "eyvallah", "eyw": "eyvallah", "gelyon": "geliyor musun"},
 }
 
 # mensagens inteiras com tradução fixa (só quando o app está em português)
@@ -24,7 +24,9 @@ PHRASES = {
     "tr": {"sa": "A paz esteja convosco (oi)!", "as": "Oi! (resposta ao cumprimento)", "selam": "Oi!",
            "yardım": "Ajuda!", "yardim": "Ajuda!", "saldırın": "Ataquem!", "saldirin": "Ataquem!", "kaçın": "Fujam!",
            "kacin": "Fujam!", "ateş": "Fogo!", "batırın": "Afundem!", "batirin": "Afundem!", "gel": "Vem!",
-           "gelin": "Venham!", "gg": "Boa partida!", "kolay gelsin": "Bom trabalho!"},
+           "gelin": "Venham!", "gg": "Boa partida!", "kolay gelsin": "Bom trabalho!", "evet": "Sim.", "hayır": "Não.", "hayir": "Não.", "tamam": "Certo.",
+           "tmm": "Certo.", "kuzen": "Primo.", "reis": "Chefe.", "eyvallah": "Valeu!", "eywellah": "Valeu!",
+           "eyvallah kuzen": "Valeu, primo!", "eywellah kuzen": "Valeu, primo!"},
 }
 
 

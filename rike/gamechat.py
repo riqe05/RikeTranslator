@@ -1,10 +1,11 @@
 """Chat do jogo: lê uma área da tela, separa as mensagens novas e descobre o idioma de cada uma."""
+import json
 import re
 import sys
 import threading
 import unicodedata
 from collections import Counter, deque
-from difflib import SequenceMatcher
+from difflib import SequenceMatcher, get_close_matches
 
 from .i18n import tr
 
@@ -12,6 +13,12 @@ from .i18n import tr
 HEADER = re.compile(r"^\s*(?:(\d{1,5})\s*[|¦Il!]?\s*(?=\[)|(\d{1,5})\s*[|¦]\s*|(?=\[[^\]]{1,8}\]))(.*)$")
 # "MOD | Nome: mensagem": moderadores não têm número
 STAFF = re.compile(r"^\s*([A-Z]{2,10})\s*[|¦]\s*([^:]{1,40}:.*)$")
+# avisos da equipe, em vermelho: "ADM | Nome: aviso" ou só "ADM | aviso"; a barra e uma letra podem se perder na leitura
+TAGS = ("ADM", "ADMIN", "MOD", "SMOD")
+TAG = re.compile(r"^\W*(ADMIN|SMOD|ADM|MOD|DM)\s*[|¦]?\s*(.*)$")
+WHISPER = re.compile(r"^\W*whis\w{2,5}(?:[\s|¦:]|[Il!](?=[\s|¦]*\d))*(?:(?:from|to)\b[\s|¦:]*)?", re.I)  # mensagem privada do jogo
+SYSTEM = re.compile(r"\bbanned for \S+ by system\b", re.I)  # aviso automático, não é fala de ninguém
+LINK = re.compile(r"\bhttp?s?\s*:?\s*//\S*", re.I)
 NOISE = re.compile(r"^(?:a*(?:ja|je|ji|ha|he|ah|ka|rs|kk)[jahekirs]*|x+d+|lo+l+|k{2,}|v|d|o_o)$", re.I)
 
 WORDS = {
@@ -74,7 +81,7 @@ def clean_name(name: str) -> str:
     name = "".join(c if c in KEEP else "".join(p for p in unicodedata.normalize("NFKD", c)
                                                if not unicodedata.combining(p)) for c in name)
     name = re.sub(r"\[\s*\]", " ", re.sub(r"[^\w\[\] ]+", " ", name))
-    name = re.sub(r"(?<=\S)\s*\[\w?\s*\]?$", "", name.strip())  # enfeite de patente: 80[C★]
+    name = re.sub(r"(?<=\S)\s*\[\w?\s*(?:\]\w?)?$", "", name.strip())  # enfeite de patente: 80[C★]
     if len(re.findall(r"[A-Za-z]", name)) >= 3:  # ideogramas só de enfeite em volta de um nome comum
         name = re.sub(r"[\u3040-\u30ff\u4e00-\u9fff]", " ", name)
     return re.sub(r"\s+", " ", name).strip()[:28]
@@ -84,6 +91,11 @@ def has_headers(lines: list) -> bool:
     return any(HEADER.match(line) or STAFF.match(line) for line in lines)
 
 
+def has_numbers(lines: list) -> bool:
+    """Tem alguma linha "número | nome:"? Só o chat do jogo é assim; outras janelas não."""
+    return any((found := HEADER.match(line)) and (found.group(1) or found.group(2)) for line in lines)
+
+
 def parse(lines: list) -> list:
     """Linhas -> (número, nome, mensagem). Linhas sem cabeçalho continuam a mensagem de cima."""
     has_header = has_headers(lines)
@@ -91,10 +103,16 @@ def parse(lines: list) -> list:
     current = None
     for line in lines:
         line = line.strip()
+        if SYSTEM.search(line) and not HEADER.match(line):
+            current = None
+            continue
+        if (private := WHISPER.match(line)) and HEADER.match(line[private.end():]):
+            line = line[private.end():]
         header, staff = HEADER.match(line), STAFF.match(line)
         if staff:
-            name, _colon, text = staff.group(2).partition(":")
-            current = ["", f"{staff.group(1)} {clean_name(name)}", text.strip()]
+            tag, (name, _colon, text) = staff.group(1), staff.group(2).partition(":")
+            tag = "" if tag == "WHISPER" else (get_close_matches(tag, TAGS, 1, 0.75) or [tag])[0]
+            current = ["", f"{tag} {clean_name(name)}".strip(), text.strip()]
             out.append(current)
         elif header:
             number, rest = header.group(1) or header.group(2) or "", header.group(3)
@@ -107,7 +125,7 @@ def parse(lines: list) -> list:
             out.append(["", clean_name(name), text.strip()] if colon else ["", "", line])
         elif current and line:
             current[2] = f"{current[2]} {line}".strip()
-    return [tuple(m) for m in out]
+    return [(number, name, re.sub(r"\s+", " ", LINK.sub(" ", text)).strip()) for number, name, text in out]
 
 
 def worth_translating(text: str) -> bool:
@@ -128,12 +146,43 @@ class Names:
     """Apelidos enfeitados saem diferentes a cada leitura. O número da pessoa não muda: juntando as
     leituras dele, fica a mais confiável."""
 
-    def __init__(self, corrections=None):
+    def __init__(self, corrections=None, path=None):
+        """`path`: onde guardar as leituras. O número de cada jogador não muda de um dia para o outro, então o
+        apelido já sai certo na primeira mensagem do dia seguinte."""
+        self.path = path
         self.corrections = corrections  # nicks que a pessoa corrigiu à mão
         self.shown: dict = {}  # nome mostrado -> (número, nick lido), para poder corrigir
         self.people: dict = {}  # número -> [leituras de cada pessoa]
         self.tags: Counter = Counter()
         self.fixed: dict = {}  # nome já mostrado de cada pessoa: não fica mudando na tela
+        self._load()
+
+    def _load(self) -> None:
+        if not self.path:
+            return
+        try:
+            for number, groups in json.loads(self.path.read_text(encoding="utf-8")).items():
+                self.people[number] = [deque(((str(tag), str(nick)) for tag, nick, times in group for _ in range(times)),
+                                             maxlen=40) for group in groups if group]
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            print(f"[nicks] {type(e).__name__}: {e}")
+            self.people = {}
+        for groups in self.people.values():
+            self.tags.update(tag for readings in groups for tag, _nick in readings if tag)
+
+    def save(self) -> None:
+        if not self.path:
+            return
+        recent = list(self.people.items())[-500:]
+        # leituras repetidas pesam no máximo 6: um apelido trocado aparece logo no outro dia
+        data = {number: [[[tag, nick, min(6, times)] for (tag, nick), times in Counter(readings).most_common(4)]
+                         for readings in groups[-3:]] for number, groups in recent}
+        try:
+            self.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except OSError as e:
+            print(f"[nicks] {e}")
 
     @staticmethod
     def split(name: str) -> tuple:
@@ -142,12 +191,22 @@ class Names:
             return "", Names.undress(name.strip("[] "))
         tag = found.group(1)
         tag = CLANS.get(tag) or (tag.upper().replace("0", "O") if re.search(r"[^\W\d_]", tag) else tag)
-        return tag, Names.undress(found.group(2))
+        nick = re.sub(r"^\[?[^\[\]]{0,6}\]\s*(?=\w)", "", found.group(2))  # sobra de um segundo enfeite: "N X] MOTA"
+        return tag, Names.undress(nick)
 
     @staticmethod
     def undress(nick: str) -> str:
         """O 乂 dos dois lados do nome é lido como X."""
         return re.sub(r"^X([^\Wa-z_].{2,}?)X(\d*)$", r"\1\2", nick)
+
+    @staticmethod
+    def unreadable(nick: str) -> bool:
+        return len(re.findall(r"[^\W\d_]", nick)) < 2
+
+    @staticmethod
+    def core(nick: str) -> str:
+        """Sem o X que pode ser enfeite na ponta."""
+        return re.sub(r"^X(?=\w{3})|(?<=\w{3}) ?X$", "", re.sub(r"^X(?=\w{3})", "", nick))
 
     def see(self, number: str, name: str) -> None:
         tag, nick = self.split(name)
@@ -156,6 +215,8 @@ class Names:
         if tag:
             self.tags[tag] += 1
         groups = self.people.setdefault(number, [])
+        if groups and self.unreadable(nick):
+            return  # sobrou só um pedaço, como "54": não diz quem é
         for readings in groups:
             if max(_alike(nick, other) for _tag, other in readings) >= 0.4:
                 readings.append((tag, nick))
@@ -174,12 +235,18 @@ class Names:
         groups = self.people.get(number, [])
         if not groups:
             return name, name
-        readings = max(groups, key=lambda r: max(_alike(nick, other) for _tag, other in r))
-        nicks = Counter(other for _tag, other in readings)
+        if self.unreadable(nick):
+            readings = max(groups, key=len)
+        else:
+            readings = max(groups, key=lambda r: max(_alike(nick, other) for _tag, other in r))
+        cores = Counter(self.core(other) for other in {other for _tag, other in readings})
+        # "XANA", "ANAX" e "ANA" são a mesma pessoa, e o X é enfeite; um "MAX" que é sempre "MAX" fica como está
+        nicks = Counter(self.core(other) if cores[self.core(other)] > 1 else other for _tag, other in readings)
         # a que mais se parece com todas as outras; no empate, a mais completa
         nick = max(nicks, key=lambda n: sum(k * _alike(n, o) for o, k in nicks.items()) / len(readings) + 0.02 * len(n))
         shown = self.fixed.get(id(readings), "")
-        if len(nick) > len(shown) and (nicks[nick] > 1 or not shown):  # só troca por um mais completo e confirmado
+        better = len(nick) > len(shown) and nicks[nick] >= max(2, nicks[shown] / 2)  # mais completo e confirmado
+        if not shown or better or (nick != shown and nick == self.core(shown)):
             self.fixed[id(readings)] = nick
         nick = self.fixed[id(readings)]
         if len(re.findall(r"\w", nick)) < 2:
@@ -264,6 +331,18 @@ class Reader:
             name_columns.append(column)
         has_name = len(name_columns) >= 10
 
+        at_start = has_name and name_columns[0] < height * 0.5 and self._staff_color(line, colored, name_columns)
+        if at_start and (private := WHISPER.match(text)):  # o resto é como uma linha comum
+            text = text[private.end():]
+            if not HEADER.match(text):
+                text = f"WHISPER | {text}"
+        elif at_start and (tag := TAG.match(text)):
+            if name_columns[-1] - name_columns[0] < height * 2.6:  # só a sigla é colorida: aviso sem nome
+                begin = x + name_columns[-1] + 1
+                message = self._read(pixels, begin, top, bottom, right).lstrip("|¦ ") if right - begin >= 12 else ""
+                message = message or tag.group(2)
+                return f"{tag.group(1)} | ·: {message}"
+            text = f"{tag.group(1)} | {tag.group(2)}"
         header, staff = HEADER.match(text), STAFF.match(text)
         if not header and not staff:
             if not has_name or ":" not in text:
@@ -271,8 +350,6 @@ class Reader:
             loose = re.match(r"^\s*(\d{1,5})\s+(\D.*)$", text)
             if loose and name_columns[0] < height * 4:  # a barra depois do número não foi lida
                 text = f"{loose.group(1)} | {loose.group(2)}"
-            elif name_columns[0] < height * 0.5 and self._staff_color(line, colored, name_columns):
-                text = f"MOD | {re.sub(r'^[A-Z]{2,10}[ |¦]+', '', text)}"
             else:
                 return text
             header, staff = HEADER.match(text), STAFF.match(text)
@@ -281,10 +358,12 @@ class Reader:
         start = x + name_columns[-1] + 1
         if right - start < 12:
             return text
-        found = self.ocr(pixels[top:bottom, start:right][:, :, ::-1].copy(), use_det=False, use_cls=False, use_rec=True)
-        message = (found.txts or [""])[0]
+        message = self._read(pixels, start, top, bottom, right)
         before, colon, after = message.partition(":")
         message = (after if colon and len(before) <= 4 else message).strip()
+        whole = (header.group(3) if header else staff.group(2)).split(":")
+        if len(whole) == 2 and len(whole[1].strip()) > len(message) + 3:  # o recorte perdeu a primeira palavra
+            message = whole[1].strip()
         if staff:
             return f"{staff.group(1)} | {staff.group(2).partition(':')[0]}: {message}"
         number, rest = header.group(1) or header.group(2) or "", header.group(3)
@@ -292,6 +371,10 @@ class Reader:
         if ":" not in rest:  # sem ":" na leitura, a mensagem ficou grudada no apelido
             name = name[:max(3, len(name) - len(message))]
         return f"{number} | {name}: {message}" if number else f"{name}: {message}"
+
+    def _read(self, pixels, left, top, bottom, right) -> str:
+        found = self.ocr(pixels[top:bottom, left:right][:, :, ::-1].copy(), use_det=False, use_cls=False, use_rec=True)
+        return (found.txts or [""])[0]
 
     @staticmethod
     def _staff_color(line, colored, columns) -> bool:
@@ -301,20 +384,48 @@ class Reader:
         return blue > red + 40 or red > green * 2
 
 
+def owners(region, columns=16, rows=16) -> list:
+    """Janela que está em cada pedaço da área, linha por linha (Windows)."""
+    import ctypes
+    from ctypes import wintypes
+    user = ctypes.WinDLL("user32")
+    user.WindowFromPoint.argtypes, user.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    user.GetAncestor.argtypes, user.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    x, y, w, h = region
+    return [[user.GetAncestor(user.WindowFromPoint(wintypes.POINT(int(x + (c + 0.5) * w / columns),
+                                                                  int(y + (r + 0.5) * h / rows))), 2)
+             for c in range(columns)] for r in range(rows)]
+
+
+def hide_others(image, windows: list):
+    """Apaga da imagem os pedaços de outras janelas que cobrem o chat, para o texto delas não entrar nas mensagens."""
+    main = Counter(window for row in windows for window in row).most_common(1)[0][0]
+    tall, wide = image.height / len(windows), image.width / len(windows[0])
+    for r, row in enumerate(windows):
+        for c, window in enumerate(row):
+            if window != main:  # com uma folga, porque a borda da janela cai no meio de um pedaço
+                image.paste((0, 0, 0), (max(0, int((c - 0.5) * wide)), max(0, int((r - 0.5) * tall)),
+                                        min(image.width, int((c + 1.5) * wide)), min(image.height, int((r + 1.5) * tall))))
+    return image
+
+
 def grab(region):
     from PIL import ImageGrab
     x, y, w, h = region
-    options = {"all_screens": True} if sys.platform == "win32" else {}
-    return ImageGrab.grab(bbox=(x, y, x + w, y + h), **options)
+    if sys.platform != "win32":
+        return ImageGrab.grab(bbox=(x, y, x + w, y + h))
+    windows = owners(region)
+    return hide_others(ImageGrab.grab(bbox=(x, y, x + w, y + h), all_screens=True).convert("RGB"), windows)
 
 
 class GameChat(threading.Thread):
     def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, light=False,
-                 numbered=False, on_numbered=lambda: None, corrections=None):
+                 numbered=False, on_numbered=lambda: None, corrections=None,
+                 nicks=None):
         super().__init__(daemon=True, name="chat-do-jogo")
         self.region, self.on_message, self.on_error = region, on_message, on_error
         self.reader, self.capture, self.light, self.every = reader, capture, light, 3.0 if light else 1.2
-        self.memory, self.names = Memory(), Names(corrections)
+        self.memory, self.names = Memory(), Names(corrections, nicks)
         self.numbered, self.on_numbered = numbered, on_numbered  # este chat tem "número | nome:"?
         self.halted = threading.Event()
         self.last = None
@@ -329,7 +440,7 @@ class GameChat(threading.Thread):
             return
         self.last = stamp
         lines = reader.lines(image)
-        if has_headers(lines):
+        if has_numbers(lines):
             if not self.numbered:
                 self.numbered = True
                 self.on_numbered()
@@ -360,3 +471,4 @@ class GameChat(threading.Thread):
                     self.on_error(e)
                 failed = True
             self.halted.wait(self.every)
+        self.names.save()

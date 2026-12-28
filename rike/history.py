@@ -61,9 +61,9 @@ class History:
         self.hover = self.job = self.balloon = None
         text.configure(cursor="arrow")
         text.bind("<Motion>", self._moved, add="+")
-        text.bind("<Leave>", lambda _e: self._unhover(), add="+")
-        text.bind("<MouseWheel>", lambda _e: self._unhover(), add="+")
-        text.bind("<Destroy>", lambda _e: self._unhover(False), add="+")
+        text.bind("<Leave>", self._left, add="+")
+        text.bind("<MouseWheel>", self._left, add="+")
+        text.bind("<Destroy>", self._gone, add="+")
         text.bind("<ButtonRelease-1>", self._clicked, add="+")
         text.bind("<Button-3>", self._menu, add="+")
 
@@ -147,6 +147,13 @@ class History:
                     self.text.tag_add("hot", *spot)
                 self.job = self.text.after(500, self._explain, tag)
         self.text.configure(cursor="hand2" if tag else "arrow")
+
+    # com nome próprio: o Tk pode chamar uma função sem nome no lugar de outra que já foi apagada
+    def _left(self, _event=None) -> None:
+        self._unhover()
+
+    def _gone(self, _event=None) -> None:
+        self._unhover(False)
 
     def _unhover(self, alive: bool = True) -> None:
         if self.job and alive:
