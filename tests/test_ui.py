@@ -98,10 +98,10 @@ def steps():
     root.update()
     app.select_area()
     for _ in range(20): root.update(); time.sleep(.05)
-    assert app.selector
+    assert app.selector; from rike.app import NICKS; NICKS.write_text("{}", encoding="utf-8")
     shot("16-marcar"); app.selector.finish([10, 20, 400, 300])
     for _ in range(5): root.update(); time.sleep(.05)
-    assert app.config["chat_region"] == [10, 20, 400, 300] and app.config["game_chat"]
+    assert app.config["chat_region"] == [10, 20, 400, 300] and app.config["game_chat"] and not NICKS.exists()
     for _ in range(400):  # a conferência da área roda sozinha, com o leitor de verdade
         root.update(); time.sleep(.05)
         if not app.checking: break

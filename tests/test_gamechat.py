@@ -189,6 +189,12 @@ clock[0] += 3.1; wait_.step(Half([full, "8 | [A] Cem: this one never shows the r
 clock[0] += 1.2; wait_.step(Half(["8 | [A] Cem: this one never shows the rest", "5 | [A] Eva: going away from the screen"])); assert len(got) == 3
 clock[0] += 1.2; wait_.step(Lines(["4 | [A] Ivo: another message is here now"])); assert got[3:] == ["going away from the screen", "another message is here now"], got
 gamechat.time = real_time
+# o 64 não pode virar o 6, nem o 43 virar o 4, porque já existem; "3891" é o 389 só com o mesmo nick
+got.clear(); mix = gamechat.GameChat(lambda: 0, lambda n, t: got.append((n, t)), print, numbered=True, capture=lambda r: Image.new("RGB", (9, 9), (next(tints) * 20, 0, 0))); mix.memory.first = False
+for number, nick in (("6", "[TUR] Kurt"), ("4", "Duman"), ("38", "Lobo"), ("389", "PoLvoFino")):
+    for _ in range(3): mix.names.see(number, nick)
+tints = iter(range(200)); mix.step(Lines(["64 | [BOZ] Liman: tamamdir kuzenim allah kabul etsin", "43 | [TUR] Hasan: nasil kastin o kadar puani", "3891 | PoLvoFno: vamos todos a la isla", "381 | [TUR] Selim: gemi lazim arkadaslar"]))
+assert [n for n, _t in got] == ["[BOZ] Liman", "[TUR] Hasan", "PoLvoFino", "[TUR] Selim"], got
 # conferência da área marcada
 big_ = chat([f"{n} | [BOZ] Marina: we have {n} more ships here" for n in range(400, 412)]); r_ = gamechat.Reader()
 good_ = gamechat.check(big_, r_); print("área boa:", good_); assert len(good_["messages"]) == 12 and not good_["left"] and not good_["right"] and 10 <= good_["rows"] <= 15, good_

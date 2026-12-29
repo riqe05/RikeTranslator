@@ -199,7 +199,8 @@ class Names:
         recent = list(self.people.items())[-500:]
         # leituras repetidas pesam no máximo 6: um apelido trocado aparece logo no outro dia
         data = {number: [[[tag, nick, min(6, times)] for (tag, nick), times in Counter(readings).most_common(4)]
-                         for readings in groups[-3:]] for number, groups in recent}
+                         for readings in groups[-3:] if len(readings) > 2] for number, groups in recent}
+        data = {number: groups for number, groups in data.items() if groups}  # leitura solta pode ser engano
         try:
             self.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         except OSError as e:
@@ -243,6 +244,15 @@ class Names:
                 readings.append((tag, nick))
                 return
         groups.append(deque([(tag, nick)], maxlen=40))
+
+    def real_number(self, number: str, name: str) -> str:
+        """Às vezes a barra é lida como 1: "3891" é o 389. Só vale se o nick também for o do 389."""
+        shorter = number[:-1]
+        if not number.endswith("1") or not shorter or number in self.people or shorter not in self.people:
+            return number
+        nick = self.split(name)[1]
+        same = any(_alike(nick, other) >= 0.6 for readings in self.people[shorter] for _tag, other in readings)
+        return shorter if same else number
 
     def number_of(self, name: str) -> str:
         """Número de quem tem este nick, quando o da linha não deu para ler."""
@@ -577,12 +587,11 @@ class GameChat(threading.Thread):
         self._notice(True)
         messages = parse(lines, self.names.people)
         for number, name, _text in messages:
-            if number[:-1] not in self.names.people:
+            if self.names.real_number(number, name) == number:
                 self.names.see(number, name)
         found, shown = getattr(reader, "pictures", {}), []
         for number, name, text in messages:
-            if len(number) > 1 and number not in self.names.people and number[:-1] in self.names.people:
-                number = number[:-1]  # a barra foi lida como 1: "3891"
+            number = self.names.real_number(number, name)
             number = number or ("" if name.split(" ")[0] in TAGS else self.names.number_of(name))
             best = self.names.best(number, name)
             shown.append((number, best, text))

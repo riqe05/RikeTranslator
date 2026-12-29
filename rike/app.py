@@ -34,6 +34,7 @@ ENGINES = {"offline": "No meu PC", "google": "Google"}
 CODES = {code: name for name, (code, _nllb) in LANGUAGES.items()} | {"pt": "Português"}
 TABS = ("Ao vivo", *pages.PAGES)
 GAME_COLOR = "#f2c14e"
+NICKS = HOME / "nicks-do-jogo.json"  # o nicks.json das versões 3.5 podia ter números cortados
 HINTS = {  # explicação de cada opção da parte de cima, conforme a escolha
     "Ouvir em": lambda v: "O app descobre o idioma a cada frase. Pode errar em frases curtas." if v == AUTO else
                           "Idioma que as pessoas falam no TeamSpeak. Dá para mudar por pessoa em Pessoas.",
@@ -937,7 +938,7 @@ class App:
         game = self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
                              numbered=self.config["chat_numbered"],
                              on_numbered=lambda: self.post(self.set, "chat_numbered", True),
-                                    corrections=self.corrections, nicks=HOME / "nicks.json",
+                                    corrections=self.corrections, nicks=NICKS,
                                     on_seen=lambda seen: self.post(self.chat_seen, session, seen))
         self.game.start()
 
@@ -968,6 +969,10 @@ class App:
         else:
             self.root.deiconify()
         if region:
+            if region != self.config["chat_region"]:  # a área antiga podia cortar os números dos jogadores
+                if self.game:
+                    self.game.names.path = None  # não grava de novo ao parar
+                NICKS.unlink(missing_ok=True)
             self.set("chat_region", region)
             self.set("chat_numbered", False)
             self.set("game_chat", True)
