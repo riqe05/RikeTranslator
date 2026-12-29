@@ -5,7 +5,7 @@ from collections import deque
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from . import gamechat, pirata
+from . import announcer, gamechat, pirata
 from .config import AUTO, LANGUAGES
 from .corrections import Corrections
 from .i18n import tr
@@ -105,17 +105,17 @@ class Pipeline(threading.Thread):
     def process_chat(self, name: str, text: str, general: bool = False):
         chosen = self.config.language_of(name)
         source = self.heard.get(name, self.last_language) if chosen == AUTO else LANGUAGES[chosen][0]
-        out, engine = self.translate(text, source)
+        out, engine = self.translate(text, source, chat=True)
         return Caption(0, name, out, True, 0.0, True, False, text, source, engine, general=general) if out else None
 
-    def translate(self, text: str, source: str, final: bool = True, game: bool = False) -> tuple:
+    def translate(self, text: str, source: str, final: bool = True, game: bool = False, chat: bool = False) -> tuple:
         """(tradução, quem traduziu). O que a pessoa corrigiu à mão vem antes de tudo."""
         target = self.target()
         if right := self.corrections.phrase(text, source, target):
             return right, ""
         if game and target == "pt" and (ready := pirata.phrase(text, source)):
             return self.dictionary.apply(ready), ""
-        engine = self.config["engine"]
+        engine = "google" if (game or chat) and self.config["chat_google"] else self.config["engine"]
         out = self.translator.translate(pirata.expand(text, source) if game else text, source, target, engine, final)
         if engine == "google" and (not final or time.monotonic() < getattr(self.translator, "blocked_until", 0)):
             engine = "offline"  # o Google falhou e o PC assumiu
@@ -141,11 +141,11 @@ class Pipeline(threading.Thread):
         chosen = self.config.language_of(name)
         language = None if chosen == AUTO else LANGUAGES[chosen][0]
         text, detected = self.recognizer.transcribe(segment.pcm, language)
-        if not text:
+        if not text or announcer.is_notice(text, name):
             return None
         self.last_language = self.heard[name] = language or detected
         out, engine = self.translate(text, self.last_language, segment.final)
-        if not out:
+        if not out or announcer.is_notice(out, name):
             return None
         return Caption(segment.number, name, out if segment.final else out.rstrip(" .!?") + "…",
                        segment.final, time.monotonic() - segment.end, source=text,

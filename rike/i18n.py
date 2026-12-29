@@ -9,10 +9,7 @@ EN = {
     "Rápida": "Fast", "Equilibrada": "Balanced", "Precisa": "Accurate",
     "Iniciar": "Start", "Parar": "Stop", "Ouvir em": "Listen in", "Tradução": "Translation", "Velocidade": "Speed",
     "Pessoas": "People", "Ajustes": "Settings",
-    "Parado.": "Stopped.", "Pronto.": "Ready.",
-    "Ouvindo o TeamSpeak.": "Listening to TeamSpeak.",
-    "Ouvindo o TeamSpeak. Atraso: {delay} s": "Listening to TeamSpeak. Delay: {delay} s",
-    "Abra o TeamSpeak 3. Aguardando...": "Open TeamSpeak 3. Waiting...",
+    "Pronto.": "Ready.",
     "Falha na captura: {e}": "Capture failed: {e}",
     "Falha ao traduzir: {e}": "Translation failed: {e}",
     "Carregando os modelos. Na primeira vez são alguns GB de download...":
@@ -24,7 +21,13 @@ EN = {
         "TeamSpeak refused the ClientQuery key. Check it in Settings.",
     "Sem nomes: ative o plugin ClientQuery no TeamSpeak. Tentando de novo...":
         "No names: enable the ClientQuery plugin in TeamSpeak. Retrying...",
-    "Conectado ao TeamSpeak: mostrando os nomes.": "Connected to TeamSpeak: showing names.",
+    "Conectado": "Connected", "Conectando…": "Connecting…", "Desligado": "Off", "Parado": "Stopped",
+    "Ouvindo": "Listening", "Ouvindo · atraso {delay} s": "Listening · {delay} s delay",
+    "Abra o TeamSpeak 3": "Open TeamSpeak 3",
+    "Voz do TS3": "TS3 voice", "Nomes do TS3": "TS3 names",
+    "Lendo": "Reading", "Lendo · última {hour}": "Reading · last {hour}", "Procurando o chat…": "Looking for the chat…",
+    "Fora da vista: não dá para ler": "Out of view: cannot read it", "Falta marcar a área": "No area selected",
+    "Não consegui ler: {e}": "Could not read: {e}",
     "Resposta rápida: escreva em português e aperte Enter para copiar a tradução":
         "Quick reply: type in English and press Enter to copy the translation",
     "Escreva aqui…": "Type here…",
@@ -40,10 +43,9 @@ EN = {
     "Cor do fundo": "Background color", "Escolher": "Choose", "Padrão": "Default",
     "Cor do fundo da legenda": "Caption background color",
     "Transparência geral (%)": "Overall transparency (%)", "Transparência do fundo (%)": "Background transparency (%)",
-    "Mover legenda": "Move captions", "Dicionário": "Dictionary", "Pasta do histórico": "History folder",
+    "Dicionário": "Dictionary", "Pasta do histórico": "History folder",
     "Abrir assistente": "Open setup assistant", "Copiar registro de erro": "Copy error log",
     "Chat do jogo": "Game chat", "Marcar área do chat": "Select chat area", "Área do chat marcada.": "Chat area saved.",
-    "Não consegui ler o chat do jogo: {e}": "Could not read the game chat: {e}",
     "Arraste em volta das mensagens do chat do jogo. Esc cancela.": "Drag around the game chat messages. Esc cancels.",
     "Enter para copiar": "Press Enter to copy", "Não consegui mostrar a prévia.": "Could not show the preview.",
     "A prévia aparece depois que os modelos carregarem (aperte Iniciar).":
@@ -90,14 +92,37 @@ EN = {
     "Só o fundo. Em 100 fica apenas o texto.": "Background only. At 100 just the text remains.",
     "Legenda sempre acima de tudo": "Keep captions above everything",
     "Fica por cima de todas as janelas e também da barra de tarefas.": "Stays over every window and the taskbar.",
-    "Arraste a legenda para outro lugar. Clique de novo para fixar.":
-        "Drag the captions somewhere else. Click again to lock them.",
+    "Mover legenda do TS3": "Move TS3 captions", "Mover legenda do chat do jogo": "Move game chat captions",
+    "Fixar aqui": "Lock here",
+    "Arraste no jogo; a roda do mouse muda a largura. Cada legenda guarda o seu lugar.":
+        "Drag it over the game; the mouse wheel changes the width. Each caption keeps its own place.",
+    "Vamos pelo lado direito.": "Let's take the right side.", "Mais navios na ilha!": "More ships to the island!",
     "Traduzir o chat do jogo": "Translate game chat",
     "Lê as mensagens na área marcada da tela, em inglês, espanhol e turco. "
     "Deixe o chat aberto e a legenda fora dessa área.":
         "Reads messages in the selected screen area, in English, Spanish and Turkish. "
         "Keep the chat open and the captions outside that area.",
-    "Arraste o mouse em volta das mensagens do jogo.": "Drag the mouse around the game messages.",
+    "Marque o chat inteiro, começando antes do número. Quanto mais alta a área, menos mensagens se perdem.":
+        "Select the whole chat, starting before the number. The taller the area, the fewer messages are missed.",
+    "Conferindo a área…": "Checking the area…", "Conferir de novo": "Check again", "A área está boa.": "The area looks good.",
+    "Não consegui conferir a área. Tente marcar de novo.": "Could not check the area. Try selecting it again.",
+    "Não achei mensagens aqui. Deixe o chat do jogo aberto e sem janelas por cima, e marque de novo.":
+        "No messages found here. Keep the game chat open with no windows over it, and select it again.",
+    "Li 1 mensagem.": "Read 1 message.", "Li {n} mensagens.": "Read {n} messages.",
+    "Está cortando o começo das linhas. Comece mais à esquerda, antes do número.":
+        "It cuts the start of the lines. Begin further left, before the number.",
+    "Está cortando o fim das linhas. Vá mais para a direita.": "It cuts the end of the lines. Go further right.",
+    "Cabem só umas {n} linhas. Com o chat rápido, algumas passam sem ser lidas. Se der, marque uma área mais alta.":
+        "Only about {n} lines fit. When the chat is fast, some go by unread. If you can, select a taller area.",
+    "Geral": "General", "Chat": "Chat",
+    "Usar o Google nos chats": "Use Google for chats",
+    "Entende bem melhor gírias e abreviações. O texto dos chats do jogo e do TeamSpeak é enviado ao Google; "
+    "a voz continua no tradutor escolhido em Ao vivo.":
+        "Understands slang and abbreviations much better. Game and TeamSpeak chat text is sent to Google; "
+        "voice keeps the translator chosen in Live.",
+    "Abrir Chat do jogo": "Open Game chat",
+    "A área da tela, os nicks e o lugar da legenda ficam na tela Chat do jogo.":
+        "The screen area, nicknames and caption place are on the Game chat page.",
     "Só no histórico, sem legenda": "History only, no captions",
     "As mensagens aparecem só em Ao vivo, e a legenda fica livre para a voz.":
         "Messages show up only in Live, leaving the captions for voice.",
@@ -137,9 +162,6 @@ EN = {
     "As mensagens do jogo entram na mesma legenda das falas.": "Game messages share the voice captions.",
     "O chat do jogo ganha uma legenda só dele. Letra, cor e transparência são as mesmas da tela Legenda.":
         "Game chat gets its own captions. Font, color and transparency follow the Captions page.",
-    "Mover legenda do chat": "Move chat captions",
-    "Arraste para outro lugar; a roda do mouse muda a largura. Clique de novo para fixar.":
-        "Drag it somewhere else; the mouse wheel changes the width. Click again to lock it.",
     "Essa legenda está em cima da área do chat. Mude de lugar para o app conseguir ler as mensagens.":
         "These captions cover the chat area. Move them so the app can read the messages.",
     # frases de Ao vivo
@@ -162,8 +184,6 @@ EN = {
     "Mostrar os nicks iguais aos do jogo": "Show nicknames exactly as in the game",
     "Usa o nick recortado da tela, com símbolos e emojis. Desligado, mostra em letras comuns.":
         "Uses the nickname cut from the screen, with symbols and emojis. When off, plain letters are shown.",
-    "Não estou vendo o chat do jogo. O que passar agora não será traduzido.":
-        "I can't see the game chat. Messages passing now will not be translated.",
     # atalhos, destaques e atualização
     "Atalhos": "Hotkeys", "Iniciar ou parar": "Start or stop", "O que ele disse?": "What did they say?",
     "Esconder a legenda": "Hide the captions", "Mover a legenda": "Move the captions", "Responder": "Reply",

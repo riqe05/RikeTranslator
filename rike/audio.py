@@ -164,12 +164,12 @@ class Capture(threading.Thread):
                 pid = find_teamspeak()
                 if pid is None:
                     self.on_state(False)
-                    self.on_status(tr("Abra o TeamSpeak 3. Aguardando..."))
+                    self.on_status(tr("Abra o TeamSpeak 3"))
                     self._halt.wait(2)
                     continue
                 with ProcessLoopback(pid) as source:
                     self.on_state(True)
-                    self.on_status(tr("Ouvindo o TeamSpeak."))
+                    self.on_status(tr("Ouvindo"))
                     buffer, checked = BlockBuffer(time.monotonic()), time.monotonic()
                     while not self._halt.is_set():
                         samples = source.read()

@@ -12,7 +12,7 @@ from .i18n import tr
 from .layout import darken, is_light, key_color, layout
 from .theme import MARK
 
-PAD = 14
+PAD, PAD_Y, RADIUS = 20, 11, 14
 
 
 class Overlay:
@@ -68,6 +68,18 @@ class Overlay:
         self.x, self.bottom = x, bottom
         for window in (self.back, self.win):
             window.geometry(f"{width}x{height}+{x}+{bottom - height}")
+        self._round(width, height)
+
+    def _round(self, width: int, height: int) -> None:
+        """Cantos arredondados no fundo (Windows)."""
+        if sys.platform != "win32" or getattr(self, "shape", None) == (width, height):
+            return
+        self.shape = width, height
+        gdi, user = ctypes.windll.gdi32, ctypes.windll.user32
+        gdi.CreateRoundRectRgn.restype = ctypes.c_void_p
+        region = gdi.CreateRoundRectRgn(0, 0, width + 1, height + 1, 2 * RADIUS, 2 * RADIUS)
+        # a região passa a ser do Windows, que a apaga quando não precisar mais
+        user.SetWindowRgn(ctypes.c_void_p(self._handle(self.back)), ctypes.c_void_p(region), True)
 
     def show(self, number: int, name: str, text: str, icon: str = "", color: str = None,
              marked: bool = False, picture=None) -> None:
@@ -151,7 +163,7 @@ class Overlay:
             self.canvas.configure(bg=background)
         self.apply_alpha()
         for i, (prefix, color, text, marked, picture) in enumerate(rows):
-            y = PAD // 2 + i * line
+            y = PAD_Y + i * line
             if prefix:
                 color = darken(color) if light else color
                 before = prefix[:-2] if picture else prefix
@@ -163,7 +175,7 @@ class Overlay:
             left = PAD + bold.measure(prefix) + (picture.width() if picture else 0)
             self.canvas.create_text(left, y, text=text, anchor="nw", font=normal,
                                     fill=(darken(MARK) if light else MARK) if marked else "#000000" if light else "#ffffff")
-        self._place(len(rows) * line + PAD)
+        self._place(len(rows) * line + 2 * PAD_Y)
         for window in (self.back, self.win):
             window.deiconify()
             window.attributes("-topmost", True)

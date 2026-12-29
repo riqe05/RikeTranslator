@@ -94,7 +94,7 @@ KEEP = "çÇğĞıİöÖşŞüÜñÑãÃõÕ"
 
 
 def clean_name(name: str) -> str:
-    """Tira símbolos e troca letras de enfeite por letras comuns: βĐ -> BD, KØRPIØ -> KORPIO."""
+    """Tira símbolos e troca letras de enfeite por letras comuns: βŁ -> BL, CØRSAN -> CORSAN."""
     name = unicodedata.normalize("NFKC", re.sub("[™®©]", "", name)).translate(FANCY)
     name = "".join(c if c in KEEP else "".join(p for p in unicodedata.normalize("NFKD", c)
                                                if not unicodedata.combining(p)) for c in name)
@@ -212,7 +212,7 @@ class Names:
             return "", Names.undress(name.strip("[] "))
         tag = found.group(1)
         tag = CLANS.get(tag) or (tag.upper().replace("0", "O") if re.search(r"[^\W\d_]", tag) else tag)
-        nick = re.sub(r"^\[?[^\[\]]{0,6}\]\s*(?=\w)", "", found.group(2))  # sobra de um segundo enfeite: "N X] MOTA"
+        nick = re.sub(r"^\[?[^\[\]]{0,6}\]\s*(?=\w)", "", found.group(2))  # sobra de um segundo enfeite: "N X] RAPTO"
         return tag, Names.undress(nick)
 
     @staticmethod
@@ -303,12 +303,36 @@ def same_message(old: str, new: str) -> bool:
     return len(new) >= 10 and len(new) < len(old) + 8 and SequenceMatcher(None, old[:len(new)], new).ratio() > 0.85
 
 
+def check(image, reader) -> dict:
+    """Confere uma área recém-marcada: o que deu para ler e se ela corta as linhas."""
+    import numpy as np
+    lines = reader.lines(image)
+    messages = parse(lines)
+    ink = nickname.on_black(np.asarray(image.convert("RGB"))).max(axis=2) > 95
+
+    def cut(edge) -> bool:
+        """Letras encostadas na borda em pelo menos duas linhas."""
+        rows = edge.any(axis=1)
+        runs = nickname._runs(rows)
+        return bool(2 <= sum(end - begin <= max(8, reader.unit) for begin, end in runs) and rows.mean() < 0.8)
+
+    steps = sorted(b - a for a, b in zip(reader.middles, reader.middles[1:]))
+    step = steps[len(steps) // 2] if steps else reader.unit  # distância comum entre uma linha e a de baixo
+    return {"messages": [(name, text) for _number, name, text in messages if text], "numbered": has_numbers(lines),
+            "rows": int(image.height / step) if step else 0,
+            "left": cut(ink[:, :1]), "right": cut(ink[:, -1:])}
+
+
 class Memory:
     """Lembra o que já foi mostrado. A leitura varia um pouco de uma vez para outra."""
 
     def __init__(self):
         self.seen: deque = deque(maxlen=80)
         self.first = True
+
+    def knows(self, number: str, text: str) -> bool:
+        key = _key(text)
+        return any((n == number or len(key) > 14) and same_message(k, key) for n, k in self.seen)
 
     def new(self, messages: list) -> list:
         fresh = []
@@ -338,6 +362,8 @@ class Reader:
         self.picture = None
         self.heights: deque = deque(maxlen=60)  # altura das últimas linhas lidas
         self.unit = 0.0
+        self.middles: list = []  # altura do meio de cada linha
+        self.open_end = False  # a última mensagem pode continuar abaixo da área?
 
     def lines(self, image) -> list:
         import numpy as np
@@ -347,13 +373,17 @@ class Reader:
             return []
         boxes = [(b[:, 0].min(), b[:, 1].min(), b[:, 1].max(), b[:, 0].max(), t)
                  for b, t in zip(result.boxes, result.txts)]
-        self.pictures, lines = {}, []
+        self.pictures, lines, self.open_end = {}, [], False
         whole = whole_lines(boxes)
+        self.middles = [float(top + bottom) / 2 for _x, top, bottom, _right, _text in whole]
         self.heights.extend(float(bottom - top) for _x, top, bottom, _right, _text in whole)
         self.unit = sorted(self.heights)[len(self.heights) // 2] if self.heights else 0
         for x, top, bottom, right, text in whole:
             at_edge = top <= 2 or bottom >= pixels.shape[0] - 2
+            # letra comprida e sem espaço para outra linha embaixo: talvez falte o resto
+            self.open_end = bottom > pixels.shape[0] - self.unit * 1.5 and right > pixels.shape[1] * 0.8
             if at_edge and len(self.heights) > 3 and bottom - top < self.unit * 0.72:
+                self.open_end = bottom >= pixels.shape[0] - 2
                 continue  # linha cortada ao meio pela borda da área: o texto sai errado
             self.picture = None
             line = self._only_message(pixels, x, top, bottom, right, text)
@@ -517,7 +547,8 @@ class GameChat(threading.Thread):
         self.numbered, self.on_numbered = numbered, on_numbered  # este chat tem "número | nome:"?
         self.halted = threading.Event()
         self.last = None
-        self.on_seen, self.seen, self.seen_at = on_seen, True, time.monotonic()  # o chat está à vista?
+        self.on_seen, self.seen, self.seen_at = on_seen, None, time.monotonic()  # o chat está à vista?
+        self.held = None  # (número, texto, desde quando, nome): última mensagem, que talvez ainda não esteja inteira
         self.cuts: dict = {}  # número (ou nome) -> últimos recortes do nick
         self.pictures: dict = {}  # nome mostrado -> recorte do nick
 
@@ -530,8 +561,9 @@ class GameChat(threading.Thread):
         if stamp == self.last:  # nada mudou na tela: não gasta processador
             if self.seen:
                 self.seen_at = time.monotonic()
-            self._notice(self.seen)
-            return
+            self._notice(bool(self.seen))
+            if not self.held or time.monotonic() - self.held[2] < self.PATIENCE:
+                return
         self.last = stamp
         lines = reader.lines(image)
         if has_numbers(lines):
@@ -555,9 +587,26 @@ class GameChat(threading.Thread):
             best = self.names.best(number, name)
             shown.append((number, best, text))
             self._keep_picture(number, best, found.get((number, name)) or found.get(("", name)))
+        self._hold(shown, getattr(reader, "open_end", False))
         for name, text in self.memory.new(shown):
             if not self.halted.is_set():
                 self.on_message(name, text)
+
+    PATIENCE = 3.0  # s esperando o resto de uma mensagem comprida
+
+    def _hold(self, shown: list, open_end: bool) -> None:
+        """Tira da lista a última mensagem enquanto ela pode estar pela metade: traduzir meia frase dá errado."""
+        held, self.held = self.held, None
+        if held and not any(n == held[0] and same_message(_key(held[1])[:20], _key(t)[:20]) for n, _name, t in shown):
+            shown.insert(0, (held[0], held[3], held[1]))  # subiu antes de aparecer inteira: vale o que deu para ler
+        if not shown or not open_end or self.memory.first or self.memory.knows(shown[-1][0], shown[-1][2]):
+            return
+        number, name, text = shown[-1]
+        now = time.monotonic()
+        since = held[2] if held and held[0] == number and same_message(_key(held[1])[:20], _key(text)[:20]) else now
+        if now - since < self.PATIENCE:
+            self.held = number, text, since, name
+            shown.pop()
 
     def _notice(self, seen: bool) -> None:
         """Avisa quando o chat some da área por mais de 8 s: o que passar nesse tempo não dá para ler."""

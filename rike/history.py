@@ -1,5 +1,6 @@
 """Lista de falas da tela Ao vivo. Com a tela dividida, há uma para o TeamSpeak e outra para o jogo."""
 import re
+import tkinter as tk
 from dataclasses import dataclass
 from tkinter import font as tkfont
 
@@ -25,6 +26,7 @@ class Line:
     marked: bool = False  # tem uma palavra de destaque
     busy: bool = False  # sendo traduzida de novo
     picture: object = None  # nick recortado do jogo
+    at: float = 0.0  # quando chegou, em time.monotonic()
 
 
 class History:
@@ -47,9 +49,14 @@ class History:
         gap = int(7 * scale)
         text.tag_configure("row", lmargin2=start, rmargin=int(8 * scale), spacing1=gap, spacing3=gap)
         text.tag_configure("time", foreground=theme.MUTED, font=(theme.FAMILY, -int(12 * scale)))
-        text.tag_configure("last", foreground=theme.TEXT, font=(theme.FAMILY, -int((18 if narrow else 23) * scale), "bold"))
+        # várias falas seguidas da mesma pessoa: o nome só na primeira, e as linhas mais juntas
+        text.tag_configure("joined", spacing1=int(1 * scale))
+        text.tag_configure("followed", spacing3=int(2 * scale))
+        text.tag_configure("last", foreground=theme.TEXT, font=(theme.FAMILY, -int((15 if narrow else 17) * scale), "bold"))
         text.tag_configure("marked", foreground=theme.MARK)
-        text.tag_configure("again", foreground="#5b5f63", font=(theme.FAMILY, -int(17 * scale), "bold"))
+        text.tag_configure("again", foreground=theme.BG,  # só aparece com o mouse na frase
+                            font=(theme.FAMILY, -int(17 * scale), "bold"))
+        text.tag_configure("busy", foreground=theme.ACCENT)
         text.tag_configure("hover", background="#1b1d1f")
         text.tag_configure("hot", foreground=theme.ACCENT)
         text.tag_lower("hover")
@@ -60,6 +67,12 @@ class History:
         self.box.configure(state="disabled")
         self.lines: dict = {}  # marca da linha -> Line
         self.count = 0
+        self.previous = None  # (marca, linha, hora) da última escrita
+        self.joined: set = set()  # marcas sem nome, porque continuam a fala de cima
+        # faixa laranja ao lado da última frase
+        self.stripe = tk.Frame(text, bg=theme.ACCENT, width=max(2, int(3 * scale)))
+        self.stripe_job = None
+        text.configure(yscrollcommand=self._scrolled)
         self.images: dict = {}  # (nick recortado, espaço) -> imagem; o Tk não guarda sozinho
         self.hover = self.job = self.balloon = None
         text.configure(cursor="arrow")
@@ -86,12 +99,46 @@ class History:
         self.count += 1
         tag = f"r{self.count}"
         self.lines[tag] = line
+        if self._continues(line):
+            self.joined.add(tag)
+            self.text.tag_add("followed", *self.text.tag_ranges(self.previous[0]))
+        self.previous = tag, line
         reading = self.hover is not None and self.text.yview()[1] < 0.99  # rolou para ler: não puxa para o fim
         self.text.tag_remove("last", "1.0", "end")
         self._put("end", tag, line, color, True)
         if not reading:
             self._unhover()
             self.text.see("end")
+        self._scrolled()
+
+    GROUP = 120  # s: depois disso o nome e a hora aparecem de novo
+
+    def _continues(self, line: Line) -> bool:
+        if not self.previous or not line.name or not self.text.tag_ranges(self.previous[0]):
+            return False
+        before = self.previous[1]
+        return (before.name, before.icon) == (line.name, line.icon) and line.at - before.at < self.GROUP
+
+    def _scrolled(self, *place) -> None:
+        """A lista mudou ou rolou: acerta a barra de rolagem e a faixa da última frase."""
+        if place:
+            self.box._y_scrollbar.set(*place)
+        if self.stripe_job is None:
+            self.stripe_job = self.text.after_idle(self._place_stripe)
+
+    def _place_stripe(self) -> None:
+        self.stripe_job = None
+        if not self.text.winfo_exists():
+            return
+        place = self.text.tag_ranges(self.previous[0]) if self.previous else ()
+        first, end = (self.text.dlineinfo(place[0]), self.text.dlineinfo(f"{place[1]} - 2c")) if place else (None, None)
+        if not end:  # rolou para cima: a última frase não está à vista
+            self.stripe.place_forget()
+            return
+        top = first[1] if first else 0
+        margin = int(6 * self.scale)
+        self.stripe.place(x=self.start - int(10 * self.scale), y=top + (margin if first else 0),
+                          height=max(4, end[1] + end[3] - top - 2 * margin))
 
     def rewrite(self, line: Line, color: str) -> None:
         """Mostra de novo uma linha que mudou, no mesmo lugar."""
@@ -101,27 +148,32 @@ class History:
                 self._unhover()
                 begin = str(place[0])
                 last = "last" in self.text.tag_names(f"{place[1]} - 2c")
+                followed = "followed" in self.text.tag_names(begin)
                 self.box.configure(state="normal")
                 self.text.delete(*map(str, place))
                 self._put(begin, tag, line, color, last)
+                if followed:
+                    self.text.tag_add("followed", *self.text.tag_ranges(tag))
+                self._scrolled()
                 return
 
     def _put(self, where: str, tag: str, line: Line, color: str, last: bool) -> None:
         icon = "" if self.narrow and line.icon == "⚓" else line.icon  # o título da coluna já diz de onde vem
         box, name_tag = self.text, f"c{color}"
         box.tag_configure(name_tag, foreground=color, font=self.name_font)
-        row = ("row", tag)
+        joined = tag in self.joined
+        row = ("row", tag, "joined") if joined else ("row", tag)
         style = row + ("last",) * last + ("marked",) * line.marked
         name = f"{icon} " if line.picture and icon else "" if line.picture else self._fit(f"{icon} {line.name}".strip())
-        before = [] if self.narrow else [line.when, (*row, "time"), "\t", row]
-        before += [name, (*row, name_tag)]
+        before = [] if self.narrow else ["" if joined else line.when, (*row, "time"), "\t", row]
+        before += ["" if joined else name, (*row, name_tag)]
         parts = ["\t", row, line.text.replace("\n", " "), style]
         if self.app.can_retry(line):
-            parts += ["  ", row, "…" if line.busy else "↻", (*row, "again")]
+            parts += ["  ", row, "…" if line.busy else "↻", (*row, "again", "busy") if line.busy else (*row, "again")]
         self.box.configure(state="normal")
         box.mark_set("here", "end - 1c" if where == "end" else where)
         box.insert("here", *before)
-        if line.picture:
+        if line.picture and not joined:
             room = self.name_width - (self.name_font.measure(name) if name else 0)
             _picture, image = self.images.get((id(line.picture), room), (None, None))
             if image is None:  # o mesmo nick aparece muitas vezes: uma imagem serve para todas
@@ -134,7 +186,7 @@ class History:
                 box.tag_add(name, spot)
         box.insert("here", *parts, "\n", style)
         self.box.configure(state="disabled")
-        for name in ("last", "marked", "again", "hot"):
+        for name in ("joined", "followed", "last", "marked", "again", "busy", "hot"):
             box.tag_raise(name)
 
     def bottom(self) -> None:
@@ -194,7 +246,7 @@ class History:
         if not first:
             return
         bottom = end[1] + end[3] if end else self.text.winfo_height()
-        rows = [(self.app.language_name(line.language), 11, theme.MUTED), (line.source, 14, theme.TEXT)]
+        rows = [(f"{self.app.language_name(line.language)} · {line.when}", 11, theme.MUTED), (line.source, 14, theme.TEXT)]
         if self.app.can_retry(line):
             rows.append(("↻ " + self.app.retry_text(line), 12, theme.ACCENT))
         rows.append((tr("Clique para responder · botão direito para corrigir"), 11, theme.MUTED))

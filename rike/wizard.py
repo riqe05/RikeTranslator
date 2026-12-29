@@ -204,7 +204,7 @@ class Wizard:
 
     def _follow(self, label) -> None:
         if label.winfo_exists() and not self.works:
-            label.configure(text="● " + self.app.status_text,
+            label.configure(text="● " + self.app.states["voice"][0],
                             text_color=theme.GREEN if self.app.listening else theme.RED)
             label.after(400, lambda: self._follow(label))
 

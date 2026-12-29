@@ -88,16 +88,34 @@ class Translator:
 
     def __init__(self, offline, web=google):
         self.offline, self.web, self.blocked_until = offline, web, 0.0
+        self.failures = 0
 
     def translate(self, text: str, source: str, target: str, engine: str = "offline", final: bool = True) -> str:
         if source == target:
             return text
         if engine == "google" and final and time.monotonic() >= self.blocked_until:
+            if out := self._online(text, source, target):
+                return out
+        return self._on_pc(text, source, target)
+
+    def _online(self, text: str, source: str, target: str) -> str:
+        """Tenta duas vezes. Se falhar, o PC assume por 20 s; só depois de falhar muito é que chega a 5 minutos."""
+        for attempt in (1, 2):
+            began = time.monotonic()
             try:
-                if out := self.web(text, source, target).strip():
-                    return out
+                out = self.web(text, source, target).strip()
+                self.failures = 0
+                return out
             except Exception as e:
                 print(f"[google] {type(e).__name__}")
-                self.blocked_until = time.monotonic() + 300
+                if attempt == 1 and time.monotonic() - began < 1:  # demorou: tentar de novo atrasaria a legenda
+                    time.sleep(0.4)
+                    continue
+                break
+        self.failures += 1
+        self.blocked_until = time.monotonic() + min(300, 20 * 3 ** (self.failures - 1))
+        return ""
+
+    def _on_pc(self, text: str, source: str, target: str) -> str:
         nllb = lambda code: BY_CODE.get(code, BY_CODE["en"])[1]
         return self.offline.translate(text, nllb(source), nllb(target))

@@ -1,6 +1,6 @@
 """Abre a janela de verdade, passa por todas as telas e salva imagens em shots/."""
 import os, sys, tempfile, pathlib, subprocess, time
-import faulthandler; faulthandler.dump_traceback_later(120, exit=True)  # se travar, mostra onde
+import faulthandler; faulthandler.dump_traceback_later(200, exit=True)  # se travar, mostra onde
 os.environ["RIKE_DIR"] = tempfile.mkdtemp()
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -33,7 +33,7 @@ def shot(name):
 def steps():
     root.geometry("+0+0")
     for name in ("Mehmet", "Veli"): app.add_person(name)
-    app.running = True; app.set_listening(True); app.set_status("Ouvindo o TeamSpeak. Atraso: 0.5 s")
+    app.running = True; app.set_listening(True); app.set_status("Ouvindo · atraso 0.5 s"); app.set_names("Conectado"); app.set_state("game", "Lendo · última 19:11", "on")
     app.config["overlay_x"], app.config["overlay_bottom"] = 300, root.winfo_screenheight() - 60
     app.config["overlay_width"] = 620
     app.show_caption(0, Caption(1, "Mehmet", "Vamos pelo lado direito, eles estão no ponto B agora.", True, .4))
@@ -46,7 +46,13 @@ def steps():
     assert app.config["people_languages"] == {"Veli": "Espanhol"}
     app.set_person_language("Mehmet", "Russo"); app.set_person_language("Mehmet", "Padrão")
     assert app.config["people_languages"] == {"Veli": "Espanhol"}
-    app.show_tab("Ajustes"); shot("3-ajustes"); app.show_tab("Legenda"); shot("19-legenda"); app.show_tab("Chat do jogo"); shot("20-chat")
+    app.show_tab("Ajustes"); shot("3-ajustes"); app.show_tab("Legenda"); shot("19-legenda"); assert app.sample.image
+    # prévia da legenda muda na hora, sem jogar um exemplo por cima da tela
+    app.overlay.clear(); before = app.sample.image; app.set_look("font_size", 22); assert app.sample.image is not before and not app.overlay.win.winfo_ismapped(); app.set_look("font_size", 17)
+    # os dois botões de mover; o do jogo separa as legendas sozinho
+    app.move_buttons["voice"].invoke(); assert app.overlay.moving and app.move_buttons["voice"].cget("text") == "Fixar aqui"; app.on_key("move"); assert not app.overlay.moving and app.move_buttons["voice"].cget("text") == "Mover legenda do TS3"
+    app.move_buttons["game"].invoke(); assert app.game_overlay.moving and app.config["game_place"] == "separado"; app.move_buttons["game"].invoke(); assert not app.game_overlay.moving; app.set_game_place("junto")
+    for group in ("Atalhos", "Chat", "Ajuda", "Geral"): app.show_settings(group); app.show_tab("Ajustes"); shot({"Atalhos": "33-aba-atalhos", "Chat": "34-aba-chat", "Ajuda": "35-aba-ajuda", "Geral": "3-ajustes"}[group]); assert app.settings_tab == group; app.show_tab("Chat do jogo"); shot("20-chat")
     app.set_look("background_transparency", 50); app.show_tab("Legenda"); app.set_background("#203040"); app.show_tab("Ao vivo")
     app.show_update("9.9", "https://github.com/riqe05/RikeTranslator/releases"); app.show_error(); shot("4-avisos")
     app.close_banner(app.error_banner); app.close_banner(app.update_banner)
@@ -96,6 +102,14 @@ def steps():
     shot("16-marcar"); app.selector.finish([10, 20, 400, 300])
     for _ in range(5): root.update(); time.sleep(.05)
     assert app.config["chat_region"] == [10, 20, 400, 300] and app.config["game_chat"]
+    for _ in range(400):  # a conferência da área roda sozinha, com o leitor de verdade
+        root.update(); time.sleep(.05)
+        if not app.checking: break
+    assert not app.checking and "messages" in app.area_report, app.area_report; print("área:", app.area_report, flush=True)
+    app.show_tab("Chat do jogo"); app.area_report = {"messages": [("[SAS] Kaptan", "gemi lazım, adaya gelin"), ("Ana", "we need more ships here")], "left": True, "right": False, "rows": 5, "numbered": True}
+    app.show_tab("Chat do jogo"); shot("36-area"); from rike.pages import area_findings
+    assert [good for _t, good in area_findings(app.area_report)] == [True, False, False] and area_findings({"messages": [1], "left": 0, "right": 0, "rows": 20, "numbered": True})[-1][1]
+    assert not area_findings({"messages": []})[0][1] and not area_findings({"messages": [1], "numbered": False})[0][1] and not area_findings({"failed": True})[0][1]; app.area_report = None
     from rike.pipeline import Pipeline
     pipe = Pipeline(app.config, app.speakers, app.dictionary, None, Fake(), None, None)
     app.running = True
@@ -118,10 +132,10 @@ def steps():
     arrive("Vou na frente.", False, False); arrive("Mais navios!", True, True)
     assert [c[2] for c in app.overlay.captions.values()] == ["Vou na frente."] and [c[2] for c in app.game_overlay.captions.values()] == ["Mais navios!"]
     shot("21-separado"); assert app.game_overlay.win.winfo_ismapped() and app.overlay.win.winfo_ismapped()
-    app.move_game_caption(); assert app.game_overlay.moving and not app.overlay.moving; shot("22-movendo")
+    app.move_caption("game"); assert app.game_overlay.moving and not app.overlay.moving; shot("22-movendo")
     app.config["game_overlay_x"], app.config["game_overlay_bottom"] = 50, 200; app.game_overlay.draw()
-    app.move_game_caption(); assert app.notice.cget("text")  # avisa que cobre o chat
-    app.config["game_overlay_x"], app.config["game_overlay_bottom"] = 500, 700; app.move_game_caption(); app.move_game_caption(); assert not app.notice.cget("text")
+    app.move_caption("game"); assert app.notice.cget("text")  # avisa que cobre o chat
+    app.config["game_overlay_x"], app.config["game_overlay_bottom"] = 500, 700; app.move_caption("game"); app.move_caption("game"); assert not app.notice.cget("text")
     app.on_key("hide"); assert not app.game_overlay.win.winfo_ismapped() and not app.overlay.win.winfo_ismapped(); app.on_key("hide")
     app.show_tab("Ao vivo"); app.toggle_split(); root.update()
     for n in range(3): arrive(f"Precisamos de ajuda na ilha do norte, tem uma frota chegando {n}", True, True); arrive(f"Estou indo {n}", False, False)
@@ -146,7 +160,7 @@ def steps():
     names = {tkinter.Misc._register(root, lambda: None, needcleanup=0) for _ in range(50)}; assert len(names) == 50
     for name in names: root.tk.deletecommand(name)
     assert tkinter.Misc._register(root, lambda: None) not in names
-    before = app.names_text; keep_running, app.running = app.running, True; app.chat_seen(app.session, False); assert "chat do jogo" in app.names_text; app.chat_seen(app.session, True); assert app.names_text == before; app.running = keep_running
+    keep_running, app.running = app.running, True; app.chat_seen(app.session, False); assert app.states["game"][1] == "bad"; shot("37-fora-da-vista"); app.chat_seen(app.session, True); assert app.states["game"] == ("Lendo", "on"); app.running = keep_running
     # nick recortado do jogo
     from PIL import Image, ImageDraw
     nick = Image.new("RGBA", (160, 23), (0, 0, 0, 0)); ImageDraw.Draw(nick).rectangle((0, 4, 159, 18), fill="#e8c020"); nick.info.update(nick=40, unit=25)
@@ -167,6 +181,13 @@ def steps():
     a = say("Mehmet", "A bala do lado direito acabou, irmão.", "Sağ tarafın mermisi bitti kardeşim.", "tr")
     b = say("[TUR] Kaptan", "Vamos para a ilha.", "xq vamos a la isla", "es", True, ("281", "sTaougC"))
     m = say("Veli", "Estou sem munição!", "Mermim yok!", "tr"); say("Ana", "Já está em português.", "x", "pt")
+    # o nome só na primeira fala seguida; e volta quando outra pessoa fala
+    def shown(line): return app.history.text.get(*app.history.text.tag_ranges(next(k for k, v in app.history.lines.items() if v is line)))
+    one, two = say("Reis", "Primeira.", "Bir.", "tr"), say("Reis", "Segunda.", "İki.", "tr"); assert "Reis" in shown(one) and "Reis" not in shown(two) and "Segunda." in shown(two)
+    app._rewrite(one); app._rewrite(two); assert "Reis" in shown(one) and "Reis" not in shown(two); three = say("Veli", "x", "y", "tr"); four = say("Reis", "z", "w", "tr"); assert "Reis" in shown(four)
+    late = say("Reis", "z", "w", "tr"); late_one = Line("12:00", "Reis", "depois", at=late.at + 999); app._write(late_one); assert "Reis" in shown(late_one); pump(3); assert app.history.stripe.winfo_ismapped(); shot("38-agrupado")
+    for line in (one, two, three, four, late): app.entries.remove(line)
+    app._lists()
     say("Mehmet", "Vamos pelo lado direito, eles estão lá.", "Sağdan gidelim, oradalar.", "tr")
     assert m.marked and not a.marked; pump()
     h, t = app.history, app.history.text
@@ -199,7 +220,7 @@ def steps():
     assert right <= root.winfo_rootx() + root.winfo_width() and app.split_button.winfo_width() >= app.split_button.winfo_reqwidth() - 1; root.geometry("900x640")
     app.config["mark"] = False; app.reply.delete(0, "end")
     # atalhos à escolha
-    app.show_tab("Ajustes"); app.capture_key("hide"); assert app.key_rows["hide"][0].cget("text").startswith("Aperte")
+    app.settings_tab = "Atalhos"; app.show_tab("Ajustes"); app.capture_key("hide"); assert app.key_rows["hide"][0].cget("text").startswith("Aperte")
     if sys.platform != "win32":
         key = lambda sym, state: app._key_pressed(NS(keysym=sym, state=state))
         key("s", 12); assert app.capturing and app.notice.cget("text")  # já é de Iniciar
@@ -209,7 +230,7 @@ def steps():
         app.capture_key("move"); app.show_tab("Ao vivo"); assert not app.capturing
     else: app.stop_capture()
     app.show_tab("Ajustes"); app.keys_busy({"move"}); assert app.key_rows["move"][1].cget("text")
-    box = app.key_rows["start"][0].master.master; assert box is app.key_rows["hide"][0].master.master; pump(); box = box._parent_canvas; box.yview_moveto(.32); shot("28-atalhos"); app.keys_busy(set())
+    box = app.key_rows["start"][0].master.master; assert box is app.key_rows["hide"][0].master.master; pump(); box = box._parent_canvas; shot("28-atalhos"); app.keys_busy(set())
     # junto com o TeamSpeak
     did = []; app.running = False; app.toggle = lambda: (did.append("inicia"), setattr(app, "running", True)); app.stop = lambda: (did.append("para"), setattr(app, "running", False))
     app.teamspeak_seen(True); assert not did; app.config["auto_start"] = True; app.teamspeak = False
@@ -228,7 +249,7 @@ def steps():
     app.running = False
     app.show_tab("Ajustes")
     from rike import app as app_module
-    app.show_tab("Ajustes"); app.set("api_key", "CHAVE"); app.set("font_size", 25); app.set("language", "Russo")
+    app.settings_tab = "Geral"; app.show_tab("Ajustes"); app.set("api_key", "CHAVE"); app.set("font_size", 25); app.set("language", "Russo")
     app.people["Veli"].set(True); app._save_ignored()
     app_module.messagebox.askyesno = lambda *a, **k: False
     app.reset_settings()
@@ -280,7 +301,7 @@ def steps():
         assert wait(lambda: hits == ["start"]), hits
         listener.apply({}); assert wait(lambda: len(busy) == 4)
         # escolher as teclas na tela, com o teclado de verdade
-        app.hotkeys = listener; app.show_tab("Ajustes"); root.focus_force(); root.update(); app.capture_key("hide"); wait(lambda: False)
+        app.hotkeys = listener; app.settings_tab = "Atalhos"; app.show_tab("Ajustes"); root.focus_force(); root.update(); app.capture_key("hide"); wait(lambda: False)
         if root.focus_displayof():
             for code in (0x11, 0x12, 0x4B): press(code, 0, 0, 0)
             for code in (0x4B, 0x12, 0x11): press(code, 0, 2, 0)

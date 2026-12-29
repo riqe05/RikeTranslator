@@ -37,6 +37,7 @@ class Speakers:
 
     def __init__(self):
         self._lock = threading.Lock()
+        self.doubts = 0  # frases com mais de um microfone aberto
         self._active: dict = {}
         self._past: deque = deque(maxlen=200)
         self._alias: dict = {}  # "#aba.número" -> nome, quando o nome chega depois da fala
@@ -69,9 +70,10 @@ class Speakers:
             return frozenset(self._alias.get(n, n) for n, begin in self._active.items() if now - begin > self.ENDLESS)
 
     def between(self, begin: float, end: float, ignored=()) -> str:
-        """Quem mais falou no trecho. Só junta dois nomes se eles falaram juntos quase o tempo todo.
-        Quem "fala" sem parar só leva o crédito quando ninguém mais falou em boa parte do trecho."""
+        """Quem disse a frase: um nome só. Com mais de um microfone aberto, vale quem começou junto com ela, e não quem
+        já estava com o microfone aberto. Quem "fala" sem parar só leva o crédito quando ninguém mais falou."""
         total: dict = {}
+        opened: dict = {}  # quando o microfone abriu, o mais perto do começo da frase
         endless = set()
         with self._lock:
             spans = [(self._alias.get(n, n), b, e) for n, b, e in
@@ -80,6 +82,7 @@ class Speakers:
             overlap = min(e, end) - max(b, begin)
             if overlap > 0 and name not in ignored:
                 total[name] = total.get(name, 0) + overlap
+                opened[name] = min(opened.get(name, 1e9), abs(b - begin))
                 if end - b > self.ENDLESS:
                     endless.add(name)
         others = {n: t for n, t in total.items() if n not in endless}
@@ -88,10 +91,12 @@ class Speakers:
         total = {n: t for n, t in total.items() if not n.startswith(UNKNOWN)}  # número não ajuda ninguém
         if not total:
             return ""
-        ranked = sorted(total, key=total.get, reverse=True)
-        if len(ranked) > 1 and total[ranked[1]] >= 0.8 * max(total[ranked[0]], end - begin):
-            return f"{ranked[0]} + {ranked[1]}"
-        return ranked[0]
+        most = max(total.values())
+        rivals = [n for n, t in total.items() if t >= 0.6 * most]
+        if len(rivals) > 1:
+            self.doubts += 1
+        # abriram quase juntos (0,3 s): vale quem falou mais
+        return min(rivals, key=lambda n: (round(opened[n] / 0.3), -total[n]))
 
 
 class TS3Query(threading.Thread):
@@ -166,7 +171,7 @@ class TS3Query(threading.Thread):
                         if not line.startswith("error id=0 "):
                             raise PermissionError(line)
                         authenticated = True  # a primeira resposta é a do "auth"
-                        self.on_status(tr("Conectado ao TeamSpeak: mostrando os nomes."))
+                        self.on_status(tr("Conectado"))
                     self._line(sock, line)
 
     def _send(self, sock, command: str, tab: str = "") -> None:
