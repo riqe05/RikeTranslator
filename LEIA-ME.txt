@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 4.0.1
+﻿RIKETRANSLATOR 4.0
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -63,16 +63,10 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
-4.0.1 - chat do jogo: mensagens não saem mais com o nick de outro jogador
 4.0 - visual novo: Ajustes em abas, prévia na tela Legenda, legenda arredondada, falas seguidas agrupadas e três
       bolinhas de situação; Google só nos chats (opcional); espera a mensagem inteira; confere a área do chat;
       um nome só por frase; ignora os avisos de voz do TeamSpeak
-3.5.6 - chat do jogo: lê também com o mar claro atrás das letras; aviso quando o chat sai da vista
-3.5.5 - chat do jogo: nicks com emojis não ficam mais de fora nem grudam na mensagem de cima
-3.5.4 - chat do jogo: nicks sempre do mesmo tamanho; linha cortada na borda da área é ignorada
-3.5.3 - chat do jogo: nicks iguais aos do jogo, com símbolos e emojis (dá para desligar)
-3.5.2 - chat do jogo: avisos do ADM separados, mensagens privadas com o nome certo, nada de texto de outras
-        janelas
+      chat do jogo: nicks iguais aos do jogo, com símbolos e emojis; avisos do ADM separados; lê com o mar atrás
 3.5.1 - traduz também o chat geral do servidor do TeamSpeak (dá para desligar em Ajustes)
 3.5 - frases em Ao vivo: traduzir de novo, ver a original, responder com um clique, corrigir tradução e nick,
       destacar palavras; atalhos à escolha; iniciar junto com o TeamSpeak; atualizar com um botão
