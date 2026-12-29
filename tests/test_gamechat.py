@@ -78,14 +78,14 @@ assert not gamechat.worth_translating("jajajjaja") and not gamechat.worth_transl
 # apelido enfeitado: cada leitura sai de um jeito
 names = gamechat.Names()
 clean = gamechat.clean_name
-assert clean("★KØRPIØ★") == "KORPIO" and clean("βĐ.βĚLi,54") == "BD BELi 54" and clean("ÇAĞRI_ŞİMŞEK") == "ÇAĞRI_ŞİMŞEK", clean("βĐ.βĚLi,54")
+assert clean("★CØRSAN★") == "CORSAN" and clean("βŁ.βĚLi,77") == "BL BELi 77" and clean("ÇAĞRI_ŞİMŞEK") == "ÇAĞRI_ŞİMŞEK", clean("βŁ.βĚLi,77")
 for n in range(6): names.see("7", clean("[TUR] Kaptan")); names.see("8", clean("[TUR] Reis"))
-raw = ["[TUR] βĐ.βËLi,54", "[T0R] βĐ.βĚLi,54", "[UR] βĐ.βLI,54", "[TUR] βĐ.βĚLi,54", "[] β 54"]
+raw = ["[TUR] βŁ.βËLi,77", "[T0R] βŁ.βĚLi,77", "[UR] βŁ.βLI,77", "[TUR] βŁ.βĚLi,77", "[] β 77"]
 for r in raw: names.see("64", clean(r))
-shown = {names.best("64", clean(r)) for r in raw}; print("apelido:", shown); assert shown == {"[TUR] BD BELi 54"}
-names.see("64", "Capitana"); assert names.best("64", "Capitana") == "Capitana" and names.best("64", clean(raw[0])) == "[TUR] BD BELi 54"  # número repetido
+shown = {names.best("64", clean(r)) for r in raw}; print("apelido:", shown); assert shown == {"[TUR] BL BELi 77"}
+names.see("64", "Capitana"); assert names.best("64", "Capitana") == "Capitana" and names.best("64", clean(raw[0])) == "[TUR] BL BELi 77"  # número repetido
 names.see("9", clean("[UR] Ana")); assert names.best("9", "Ana") == "[TUR] Ana"
-for r in ("[TUR] βĐ.βL,54", "[UR] βĐ.βL,54") * 15: names.see("64", clean(r)); assert names.best("64", clean(r)) == "[TUR] BD BELi 54"  # não encolhe
+for r in ("[TUR] βŁ.βL,77", "[UR] βŁ.βL,77") * 15: names.see("64", clean(r)); assert names.best("64", clean(r)) == "[TUR] BL BELi 77"  # não encolhe
 def label(number, text): n = gamechat.Names(); n.see(number, clean(text)); return n.best(number, clean(text))
 assert label("1", "乂VABIO乂") == label("1", "XVABIOX") == "VABIO" and label("1", "XGIRAX80[C★]™") == "GIRA80" and label("1", "Xena") == "Xena"
 assert label("1", "[2λ2] sTrσиg™") == "[ƧΛƧ] sTrong" and label("1", "[TUR]テ Lagos.67") == "[TUR] Lagos 67" and label("1", "孔亏讯") == "孔亏讯"
@@ -125,16 +125,16 @@ notice = gamechat.parse(reader.lines(photo)); print("aviso:", notice)
 assert [m[1] for m in notice] == ["[BOZ] Ana", "ADM", "[BOZ] Bob"] and notice[1][2].startswith("Due to") and notice[0][2].endswith("ships"), notice
 photo = staff_line(chat(["148 | [BOZ] Bob: good morning friends", ""]), 31, "Whisper | 64 | [BOZ] Ana", ": come to the island", "#5070e0")
 private = gamechat.parse(reader.lines(photo)); print("privada:", private); assert private[1][0] == "64" and private[1][1].endswith("Ana") and "island" in private[1][2], private
-assert gamechat.parse(["DM | CptSparrow: hello"])[0][1] == "ADM CptSparrow" and gamechat.parse(["WHISPER | Ana: hello"])[0][1] == "Ana"
+assert gamechat.parse(["DM | Almirante: hello"])[0][1] == "ADM Almirante" and gamechat.parse(["WHISPER | Ana: hello"])[0][1] == "Ana"
 assert gamechat.parse(["64 | [A] Ana: hello all", "Bob Banned for 30m by System"]) == [("64", "[A] Ana", "hello all")]
 assert gamechat.parse(["64 | [A] Ana: look https://x.com/a?b=1 now"])[0][2] == "look now"
-assert clean("[SAS] XGIRDAPX[C ]M") == "[SAS] XGIRDAPX" and gamechat.Names.split("[NOX] N X] MOTA run") == ("NOX", "MOTA run") and gamechat.Names.split("[A] MAX") == ("A", "MAX")
-n = gamechat.Names(); [n.see("277", r) for r in ("İHTİLALX", "XİHTİLAL", "İHTİLAL", "İHTİIAI X")]; assert n.best("277", "İHTİLALX") == "İHTİLAL", n.best("277", "İHTİLALX")
-n = gamechat.Names(); n.see("277", "İHTİLALX"); assert n.best("277", "İHTİLALX") == "İHTİLALX"; n.see("277", "İHTİLAL"); assert n.best("277", "İHTİLALX") == "İHTİLAL"
+assert clean("[SAS] XORMANX[C ]M") == "[SAS] XORMANX" and gamechat.Names.split("[NOX] N X] RAPTO run") == ("NOX", "RAPTO run") and gamechat.Names.split("[A] MAX") == ("A", "MAX")
+n = gamechat.Names(); [n.see("277", r) for r in ("YILDIZX", "XYILDIZ", "YILDIZ", "YILDIIZ X")]; assert n.best("277", "YILDIZX") == "YILDIZ", n.best("277", "YILDIZX")
+n = gamechat.Names(); n.see("277", "YILDIZX"); assert n.best("277", "YILDIZX") == "YILDIZX"; n.see("277", "YILDIZ"); assert n.best("277", "YILDIZX") == "YILDIZ"
 n = gamechat.Names(); n.see("5", "MAX"); n.see("5", "MAX"); assert n.best("5", "MAX") == "MAX"
-n = gamechat.Names(); [n.see("64", r) for r in ("54", "[BOZ] BORDO 54", "[BOZ] BORDO 54", "54")]; assert n.best("64", "54") == "[BOZ] BORDO 54", n.best("64", "54")
-kept = pathlib.Path(tempfile.mkdtemp()) / "nicks.json"; n = gamechat.Names(path=kept); [n.see("64", "[BOZ] BORDO") for _ in range(9)]; n.save()
-n = gamechat.Names(path=kept); n.see("64", "[BZ] BRDO"); assert n.best("64", "[BZ] BRDO") == "[BOZ] BORDO"  # no outro dia já sai certo
+n = gamechat.Names(); [n.see("64", r) for r in ("54", "[BOZ] LIMAN 54", "[BOZ] LIMAN 54", "54")]; assert n.best("64", "54") == "[BOZ] LIMAN 54", n.best("64", "54")
+kept = pathlib.Path(tempfile.mkdtemp()) / "nicks.json"; n = gamechat.Names(path=kept); [n.see("64", "[BOZ] LIMAN") for _ in range(9)]; n.save()
+n = gamechat.Names(path=kept); n.see("64", "[BZ] LMAN"); assert n.best("64", "[BZ] LMAN") == "[BOZ] LIMAN"  # no outro dia já sai certo
 kept.write_text("{x", encoding="utf-8"); assert gamechat.Names(path=kept).people == {}
 white = Image.new("RGB", (160, 160), "white"); cover = [[1] * 16 for _ in range(16)]; assert gamechat.hide_others(white.copy(), cover).getcolors() == [(25600, (255, 255, 255))]
 cover[15][0] = 2; hidden = gamechat.hide_others(white.copy(), cover); assert hidden.getpixel((3, 156)) == (0, 0, 0) and hidden.getpixel((80, 80)) == (255, 255, 255)
@@ -174,7 +174,7 @@ for sea in ((15, 45, 60), (25, 85, 120), (40, 130, 170)):
     wet = gamechat.parse(reader.lines(over_sea(photo, sea))); print("mar:", wet)
     assert [m[0] for m in wet] == ["452", "389", "452", "389"] and all("Fen" in wet[n][1] for n in (1, 3)) and "piratas" in wet[1][2], wet
 dark = np.asarray(photo); assert nickname.on_black(dark) is dark
-n = gamechat.Names(); n.see("389", "IBuProFeno"); assert n.number_of("fBuProFeno") == "389" and n.number_of("Marina") == ""
+n = gamechat.Names(); n.see("389", "PoLvoFino"); assert n.number_of("fLvoFino") == "389" and n.number_of("Marina") == ""
 # some da vista: avisa uma vez, e de novo quando volta
 views, clock = [], [100.0]; spy = gamechat.GameChat(lambda: 0, lambda n, t: None, print, numbered=True, on_seen=views.append); real_time, gamechat.time = gamechat.time, type("T", (), {"monotonic": staticmethod(lambda: clock[0])})
 spy.seen_at = 100.0; spy._notice(False); clock[0] = 109; spy._notice(False); spy._notice(False); spy._notice(True); assert views == [False, True]; gamechat.time = real_time

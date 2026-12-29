@@ -1,0 +1,13 @@
+name: Comparar tradução
+on:
+  push:
+    branches: ["teste-traducao*"]
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ctranslate2 tokenizers huggingface_hub httpx numpy
+      - run: python tests/compare.py

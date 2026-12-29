@@ -94,7 +94,7 @@ KEEP = "çÇğĞıİöÖşŞüÜñÑãÃõÕ"
 
 
 def clean_name(name: str) -> str:
-    """Tira símbolos e troca letras de enfeite por letras comuns: βĐ -> BD, KØRPIØ -> KORPIO."""
+    """Tira símbolos e troca letras de enfeite por letras comuns: βŁ -> BL, CØRSAN -> CORSAN."""
     name = unicodedata.normalize("NFKC", re.sub("[™®©]", "", name)).translate(FANCY)
     name = "".join(c if c in KEEP else "".join(p for p in unicodedata.normalize("NFKD", c)
                                                if not unicodedata.combining(p)) for c in name)
@@ -212,7 +212,7 @@ class Names:
             return "", Names.undress(name.strip("[] "))
         tag = found.group(1)
         tag = CLANS.get(tag) or (tag.upper().replace("0", "O") if re.search(r"[^\W\d_]", tag) else tag)
-        nick = re.sub(r"^\[?[^\[\]]{0,6}\]\s*(?=\w)", "", found.group(2))  # sobra de um segundo enfeite: "N X] MOTA"
+        nick = re.sub(r"^\[?[^\[\]]{0,6}\]\s*(?=\w)", "", found.group(2))  # sobra de um segundo enfeite: "N X] RAPTO"
         return tag, Names.undress(nick)
 
     @staticmethod
