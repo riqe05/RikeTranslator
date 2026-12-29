@@ -22,10 +22,11 @@ def borders(line, first: int, last: int) -> tuple:
     strong = line.max(axis=2)
     ink = strong > 95
     columns = _runs(ink.any(axis=0))
-    # a barra é cinza e fraca, mas é a primeira coluna bem mais alta que os números
-    tall = (strong[:, :int(first + height)] > 65).sum(axis=0)
-    bar = int(np.argmax(tall >= max(tall.max() * 0.8, height * 0.5)))
-    if tall[bar] < height * 0.5 or bar >= first or first - bar > height * 1.8:
+    # a barra é cinza e fraca, mas é a coluna alta que está mais sozinha antes do nick
+    tall = np.pad((strong[:, :max(1, first - 1)] > 65).sum(axis=0).astype(float), 4)
+    alone = [tall[c] - (tall[c - 4:c - 1].sum() + tall[c + 2:c + 5].sum()) / 6 for c in range(4, len(tall) - 4)]
+    bar = int(np.argmax(alone))
+    if alone[bar] < height * 0.45 or first - bar > height * 1.8:
         return None
     start = next((begin for begin, _end in columns if begin > bar + 1), None)
     if start is None or start > first + 1:

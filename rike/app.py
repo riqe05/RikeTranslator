@@ -10,6 +10,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import colorchooser, messagebox
 
+from . import tkfix  # noqa: F401  antes de criar qualquer janela
 import customtkinter as ctk
 
 from . import __version__, hotkeys, i18n, icons, logs, pages, pirata, theme, update

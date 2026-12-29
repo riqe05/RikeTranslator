@@ -141,6 +141,11 @@ def steps():
     sent = []; app.pipeline = SimpleNamespace(push_chat=lambda *a: sent.append(a)); keep_running, app.running = app.running, True
     for on in (True, False): app.config["chat_general"] = on; app.on_chat(app.session, "Ana", "x", True); app.on_chat(app.session, "Ana", "y", False)
     assert sent == [("Ana", "x", True), ("Ana", "y", False), ("Ana", "y", False)], sent; app.config["chat_general"] = True; app.running = keep_running; app.pipeline = None
+    # um timer de janela fechada não pode chamar a função de outra
+    import tkinter
+    names = {tkinter.Misc._register(root, lambda: None, needcleanup=0) for _ in range(50)}; assert len(names) == 50
+    for name in names: root.tk.deletecommand(name)
+    assert tkinter.Misc._register(root, lambda: None) not in names
     # nick recortado do jogo
     from PIL import Image, ImageDraw
     nick = Image.new("RGBA", (160, 23), (0, 0, 0, 0)); ImageDraw.Draw(nick).rectangle((0, 4, 159, 18), fill="#e8c020"); nick.info.update(nick=40, unit=25)
