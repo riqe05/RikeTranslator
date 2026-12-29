@@ -9,5 +9,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -q ctranslate2 tokenizers huggingface_hub httpx numpy
+      - run: pip install $(grep -iE "ctranslate2|tokenizers|huggingface|httpx|numpy|faster" requirements.txt) && pip list | grep -i token
       - run: python tests/compare.py
