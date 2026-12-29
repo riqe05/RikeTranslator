@@ -25,6 +25,7 @@ class Caption:
     engine: str = ""  # quem traduziu: offline, google ou "" (frase pronta ou corrigida)
     who: tuple = ()  # chat do jogo: (número, nick lido)
     general: bool = False  # veio do chat geral do servidor
+    picture: object = None  # nick recortado do jogo
 
 
 class Pipeline(threading.Thread):
@@ -59,9 +60,9 @@ class Pipeline(threading.Thread):
             self.chats.append((name, text[:600], general))
             self.cv.notify()
 
-    def push_game(self, name: str, text: str, who: tuple = ()) -> None:
+    def push_game(self, name: str, text: str, who: tuple = (), picture=None) -> None:
         with self.cv:
-            self.games.append((name, text[:600], who))
+            self.games.append((name, text[:600], who, picture))
             self.cv.notify()
 
     def stop(self) -> None:
@@ -122,7 +123,7 @@ class Pipeline(threading.Thread):
             out = out[2:]
         return self.dictionary.apply(out), engine
 
-    def process_game(self, name: str, text: str, who: tuple = ()):
+    def process_game(self, name: str, text: str, who: tuple = (), picture=None):
         """Cada mensagem do jogo pode estar num idioma diferente."""
         # a própria legenda em cima do chat seria lida de volta
         if any(len(old) > 8 and SequenceMatcher(None, old.lower(), text.lower()).ratio() > 0.8 for old in self.shown):
@@ -132,7 +133,8 @@ class Pipeline(threading.Thread):
             return None
         out, engine = self.translate(text, source, game=True)
         self.shown.append(out)
-        return Caption(0, name, out, True, 0.0, True, True, text, source, engine, who) if out else None
+        return Caption(0, name, out, True, 0.0, True, True, text, source, engine, who,
+                       picture=picture) if out else None
 
     def process(self, segment):
         name = self.speakers.between(segment.begin, segment.end, self.config["ignored"])

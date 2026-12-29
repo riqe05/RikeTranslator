@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from tkinter import font as tkfont
 
 import customtkinter as ctk
+from PIL import ImageTk
 
-from . import theme
+from . import nickname, theme
 from .i18n import tr
 from .tooltip import Balloon
 
@@ -23,6 +24,7 @@ class Line:
     key: int = 0  # número na legenda
     marked: bool = False  # tem uma palavra de destaque
     busy: bool = False  # sendo traduzida de novo
+    picture: object = None  # nick recortado do jogo
 
 
 class History:
@@ -58,6 +60,7 @@ class History:
         self.box.configure(state="disabled")
         self.lines: dict = {}  # marca da linha -> Line
         self.count = 0
+        self.images: dict = {}  # (nick recortado, espaço) -> imagem; o Tk não guarda sozinho
         self.hover = self.job = self.balloon = None
         text.configure(cursor="arrow")
         text.bind("<Motion>", self._moved, add="+")
@@ -109,12 +112,27 @@ class History:
         box.tag_configure(name_tag, foreground=color, font=self.name_font)
         row = ("row", tag)
         style = row + ("last",) * last + ("marked",) * line.marked
-        parts = [] if self.narrow else [line.when, (*row, "time"), "\t", row]
-        parts += [self._fit(f"{icon} {line.name}".strip()), (*row, name_tag), "\t", row, line.text.replace("\n", " "), style]
+        name = f"{icon} " if line.picture and icon else "" if line.picture else self._fit(f"{icon} {line.name}".strip())
+        before = [] if self.narrow else [line.when, (*row, "time"), "\t", row]
+        before += [name, (*row, name_tag)]
+        parts = ["\t", row, line.text.replace("\n", " "), style]
         if self.app.can_retry(line):
             parts += ["  ", row, "…" if line.busy else "↻", (*row, "again")]
         self.box.configure(state="normal")
-        box.insert(where, *parts, "\n", style)
+        box.mark_set("here", "end - 1c" if where == "end" else where)
+        box.insert("here", *before)
+        if line.picture:
+            room = self.name_width - (self.name_font.measure(name) if name else 0)
+            _picture, image = self.images.get((id(line.picture), room), (None, None))
+            if image is None:  # o mesmo nick aparece muitas vezes: uma imagem serve para todas
+                image = ImageTk.PhotoImage(nickname.fit(line.picture, int((20 if self.narrow else 22) * self.scale), room,
+                                                        not self.narrow), master=box)
+                self.images[id(line.picture), room] = line.picture, image
+            spot = box.index("here")
+            box.image_create("here", image=image, align="center")
+            for name in row:
+                box.tag_add(name, spot)
+        box.insert("here", *parts, "\n", style)
         self.box.configure(state="disabled")
         for name in ("last", "marked", "again", "hot"):
             box.tag_raise(name)

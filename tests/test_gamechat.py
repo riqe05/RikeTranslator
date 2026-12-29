@@ -143,5 +143,16 @@ for _ in range(2): game.step(fake)
 assert got == [("[TUR] Ana", "we need many ships")], got  # sem número na tela não é o chat
 assert pipe.process_game("x", "kuzen").text == "Primo." and pipe.process_game("x", "evet").text == "Sim."
 if sys.platform == "win32": print("janelas:", len({w for row in gamechat.owners([0, 0, 600, 400]) for w in row})); assert gamechat.grab([0, 0, 200, 100]).size == (200, 100)
+# o nick é recortado da tela, sem os dois-pontos nem a mensagem
+from rike import nickname
+photo = chat(["64 | [BOZ] ★Ana★: we have more ships", "148 | Bob: good morning my friends"]); lines_ = reader.lines(photo); print("recortes:", {k: v.size for k, v in reader.pictures.items()})
+ana = next(v for k, v in reader.pictures.items() if k[0] == "64" or "na" in k[1]); draw = ImageDraw.Draw(photo)
+assert abs(ana.width - draw.textlength("[BOZ] ★Ana★", font=font())) <= 5 and ana.mode == "RGBA", ana.size
+assert ana.getpixel((ana.width // 2, 0))[3] < 60 and 0 < ana.info["nick"] < ana.width / 2 and nickname.fit(ana, 22, 60, False).width <= 60
+class Pictures(Lines):
+    pictures = {("64", "[TUR] Ana"): ana}
+shade = iter(range(9)); got.clear(); game.memory.seen.clear(); game.last = None; game.step(Pictures(["64 | [TUR] Ana: come here with ships"]))
+assert got == [("[TUR] Ana", "come here with ships")] and game.pictures["[TUR] Ana"] is ana
+assert pipe.process_game("x", "come here", ("64", "Ana"), ana).picture is ana
 assert not errors
 print("CHAT DO JOGO OK")

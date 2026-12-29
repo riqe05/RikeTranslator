@@ -133,6 +133,8 @@ def game(app, parent) -> None:
                 "Lê as mensagens na área marcada da tela, em inglês, espanhol e turco. "
                 "Deixe o chat aberto e a legenda fora dessa área.", app.apply_game_chat)
     form.button("Marcar área do chat", "Arraste o mouse em volta das mensagens do jogo.", app.select_area)
+    form.toggle("Mostrar os nicks iguais aos do jogo", "nick_pictures",
+                "Usa o nick recortado da tela, com símbolos e emojis. Desligado, mostra em letras comuns.")
     form.section("Onde mostrar a tradução")
     names = {tr(label): place for place, (label, _hint) in PLACES.items()}
     place = app.config["game_place"] if app.config["game_place"] in PLACES else "junto"

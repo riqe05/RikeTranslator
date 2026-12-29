@@ -7,6 +7,7 @@ import unicodedata
 from collections import Counter, deque
 from difflib import SequenceMatcher, get_close_matches
 
+from . import nickname
 from .i18n import tr
 
 # "389 | [SAS] Nome: mensagem"  (o número e a barra podem faltar quando há a tag)
@@ -67,6 +68,22 @@ def join_lines(boxes) -> list:
         else:
             lines.append((bottom - (bottom - top) * 0.25, [(x, text)]))
     return [" ".join(t for _x, t in sorted(parts)) for _limit, parts in lines]
+
+
+def whole_lines(boxes) -> list:
+    """boxes: (x, y_topo, y_base, x_fim, texto). O leitor às vezes parte uma linha em pedaços: junta de novo."""
+    groups: list = []
+    for box in sorted(boxes, key=lambda b: (b[1] + b[2]) / 2):
+        if groups and (box[1] + box[2]) / 2 < groups[-1][0][2] - (groups[-1][0][2] - groups[-1][0][1]) * 0.25:
+            groups[-1].append(box)
+        else:
+            groups.append([box])
+    out = []
+    for group in groups:
+        group.sort(key=lambda b: b[0])
+        xs, tops, bottoms, ends, texts = zip(*group)
+        out.append((min(xs), min(tops), max(bottoms), max(ends), " ".join(texts)))
+    return out
 
 
 # letras de enfeite -> a letra que elas imitam
@@ -302,6 +319,8 @@ class Reader:
         if light:
             params["EngineConfig.onnxruntime.intra_op_num_threads"] = 2
         self.ocr = RapidOCR(params=params)
+        self.pictures: dict = {}  # (número, nome lido) -> recorte do nick, da última leitura
+        self.picture = None
 
     def lines(self, image) -> list:
         import numpy as np
@@ -311,8 +330,14 @@ class Reader:
             return []
         boxes = [(b[:, 0].min(), b[:, 1].min(), b[:, 1].max(), b[:, 0].max(), t)
                  for b, t in zip(result.boxes, result.txts)]
-        return join_lines([(float(x), float(top), float(bottom), self._only_message(pixels, x, top, bottom, right, t))
-                           for x, top, bottom, right, t in boxes])
+        self.pictures, lines = {}, []
+        for x, top, bottom, right, text in whole_lines(boxes):
+            self.picture = None
+            line = self._only_message(pixels, x, top, bottom, right, text)
+            if self.picture and (found := parse([line])):
+                self.pictures[found[0][:2]] = self.picture
+            lines.append((float(x), float(top), float(bottom), line))
+        return join_lines(lines)
 
     def _only_message(self, pixels, x, top, bottom, right, text: str) -> str:
         """O apelido é colorido (amarelo; azul ou vermelho nos moderadores) e a mensagem é branca:
@@ -326,8 +351,13 @@ class Reader:
         # o apelido vai até o primeiro trecho branco comprido; nicks citados na mensagem ficam nela
         name_columns = columns[:1]
         for column in columns[1:]:
-            if column - name_columns[-1] > height * 2:
+            gap = column - name_columns[-1]
+            if gap > height * 2:
                 break
+            if gap > height * 0.55:  # letras brancas no meio: a mensagem já começou, e a cor é do fundo do jogo
+                between = slice(name_columns[-1] + 1, column)
+                if int(((strong[:, between] > 150) & ~colored[:, between]).any(axis=0).sum()) >= 4:
+                    break
             name_columns.append(column)
         has_name = len(name_columns) >= 10
 
@@ -355,6 +385,7 @@ class Reader:
             header, staff = HEADER.match(text), STAFF.match(text)
         if not has_name or not (header or staff):  # outro esquema de cores: vale só o ":"
             return text
+        self.picture = nickname.cut(pixels[max(0, top - 1):bottom + 1, x + max(0, name_columns[0] - 1):x + name_columns[-1] + 2])
         start = x + name_columns[-1] + 1
         if right - start < 12:
             return text
@@ -429,6 +460,8 @@ class GameChat(threading.Thread):
         self.numbered, self.on_numbered = numbered, on_numbered  # este chat tem "número | nome:"?
         self.halted = threading.Event()
         self.last = None
+        self.cuts: dict = {}  # número (ou nome) -> últimos recortes do nick
+        self.pictures: dict = {}  # nome mostrado -> recorte do nick
 
     def stop(self) -> None:
         self.halted.set()
@@ -449,9 +482,22 @@ class GameChat(threading.Thread):
         messages = parse(lines)
         for number, name, _text in messages:
             self.names.see(number, name)
-        for name, text in self.memory.new([(n, self.names.best(n, name), text) for n, name, text in messages]):
+        found, shown = getattr(reader, "pictures", {}), []
+        for number, name, text in messages:
+            best = self.names.best(number, name)
+            shown.append((number, best, text))
+            self._keep_picture(number, best, found.get((number, name)) or found.get(("", name)))
+        for name, text in self.memory.new(shown):
             if not self.halted.is_set():
                 self.on_message(name, text)
+
+    def _keep_picture(self, number: str, name: str, picture) -> None:
+        """Um recorte pode sair cortado ou com sobra: vale o de largura do meio entre os últimos."""
+        cuts = self.cuts.setdefault((number, name), deque(maxlen=7))
+        if picture:
+            cuts.append(picture)
+        if cuts:
+            self.pictures[name] = sorted(cuts, key=lambda p: p.width / p.height)[len(cuts) // 2]
 
     def run(self) -> None:
         try:

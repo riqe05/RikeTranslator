@@ -141,6 +141,14 @@ def steps():
     sent = []; app.pipeline = SimpleNamespace(push_chat=lambda *a: sent.append(a)); keep_running, app.running = app.running, True
     for on in (True, False): app.config["chat_general"] = on; app.on_chat(app.session, "Ana", "x", True); app.on_chat(app.session, "Ana", "y", False)
     assert sent == [("Ana", "x", True), ("Ana", "y", False), ("Ana", "y", False)], sent; app.config["chat_general"] = True; app.running = keep_running; app.pipeline = None
+    # nick recortado do jogo
+    from PIL import Image, ImageDraw
+    nick = Image.new("RGBA", (160, 23), (0, 0, 0, 0)); ImageDraw.Draw(nick).rectangle((0, 4, 159, 18), fill="#e8c020"); nick.info["nick"] = 40
+    app.set_game_place("junto"); app.show_caption(app.session, Caption(0, "[A] Ana", "Venham para a ilha com os navios.", True, 0, True, True, "come", "en", "offline", ("64", "Ana"), picture=nick))
+    pic = app.entries[-1]; assert app.overlay.pictures and app.history.images and app.history.text.dump("1.0", "end", image=True); shot("31-nick")
+    app.config["split_live"] = True; app._lists(); shot("32-nick-dividido"); assert app.game_history.text.dump("1.0", "end", image=True); app.config["split_live"] = False; app._lists()
+    fix = app.fix_nick(pic); fix.entry.delete(0, "end"); fix.entry.insert(0, "Ana"); fix.done(); assert pic.picture is None and not app.history.text.dump("1.0", "end", image=True)
+    app.corrections.set_nick("64", "Ana", ""); app.config["background"] = "#f0f0f0"; app.overlay.replace(pic.key, "x", "y", nick); assert app.overlay.pictures[-1]; app.config["background"] = "#203040"
     # frases de Ao vivo: de novo, responder, corrigir, destacar
     from types import SimpleNamespace as NS
     from rike import engine

@@ -270,7 +270,7 @@ class App:
         history.rewrite(line, color)
         for overlay in self._captions():
             overlay.replace(line.key, f"{line.icon} {line.name}".strip(),
-                            shorten(line.text) if line.icon else line.text)
+                            shorten(line.text) if line.icon else line.text, line.picture)
 
     # ---------- frases de Ao vivo ----------
     def _target(self) -> str:
@@ -402,7 +402,7 @@ class App:
             old = line.name
             for other in self.entries:
                 if other.who and other.who[0] == line.who[0] and other.name == old:
-                    other.name = name
+                    other.name, other.picture = name, None
                     self._rewrite(other)
 
         return Fix(self.root, tr("Corrigir nick"), "", line.name,
@@ -884,7 +884,9 @@ class App:
 
         def message(name, text):
             if session == self.session and self.running:
-                pipeline.push_game(name, text, game.names.shown.get(name, ("", name)) if name else ())
+                who = game.names.shown.get(name, ("", name)) if name else ()
+                wanted = who and self.config["nick_pictures"] and not self.corrections.nick(*who)  # corrigido à mão vale mais
+                pipeline.push_game(name, text, who, game.pictures.get(name) if wanted else None)
 
         def failed(error):
             self.post(self.set_names, tr("Não consegui ler o chat do jogo: {e}", e=error))
@@ -953,10 +955,11 @@ class App:
         else:
             overlay = None if caption.chat and self.config["chat_history_only"] else self.overlay
         line = Line(time.strftime("%H:%M"), caption.name, caption.text, icon, caption.source, caption.language,
-                    caption.engine, caption.who, key)
+                    caption.engine, caption.who, key, picture=caption.picture)
         self._mark(line)
         if overlay:
-            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None, line.marked)
+            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None, line.marked,
+                         caption.picture)
         if not caption.final:
             return
         if not caption.chat:
