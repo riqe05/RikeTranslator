@@ -9,8 +9,9 @@ def _runs(filled) -> list:
     return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
 
 
-def cut(line):
-    """`line`: pontos (altura, largura, RGB) só com o nick. Devolve a imagem com fundo transparente, ou None."""
+def cut(line, unit: float = 0):
+    """`line`: pontos (altura, largura, RGB) só com o nick; `unit`: altura comum das linhas deste chat.
+    Devolve a imagem com fundo transparente, ou None."""
     height = line.shape[0]
     strong = line.max(axis=2).astype(float)
     alpha = np.clip((strong - 75) / 110, 0, 1) ** 0.65  # letra fina fica mais fácil de ler
@@ -29,7 +30,9 @@ def cut(line):
         return None
     left, right = columns[0][0], columns[-1][1]
     color = np.clip(line / np.maximum(strong, 1)[..., None] * 255, 0, 255)
-    picture = Image.fromarray(np.dstack([color, alpha * 255]).astype("uint8")[:, left:right])
+    inked = np.flatnonzero((alpha > 0.25).any(axis=1))
+    picture = Image.fromarray(np.dstack([color, alpha * 255]).astype("uint8")[inked[0]:inked[-1] + 1, left:right])
+    picture.info["unit"] = unit or height  # a letra tem o mesmo tamanho em todas as linhas, e o recorte não
     # onde o nick começa, depois da sigla do clã
     gaps = [b[0] - left for a, b in zip(columns, columns[1:]) if b[0] - a[1] >= height * 0.2]
     picture.info["nick"] = gaps[0] if gaps and gaps[0] < height * 4 else 0
@@ -37,10 +40,12 @@ def cut(line):
 
 
 def fit(picture, height: int, width: int = 0, tag: bool = True, dark: bool = False):
-    """Imagem do tamanho da letra; `tag` falso tira a sigla do clã, `dark` escurece para fundo claro."""
+    """Imagem para uma linha de texto com `height` de altura; `tag` falso tira a sigla do clã, `dark` escurece para fundo claro."""
     if not tag and picture.info.get("nick"):
+        unit = picture.info["unit"]
         picture = picture.crop((picture.info["nick"], 0, picture.width, picture.height))
-    scale = height / picture.height
+        picture.info["unit"] = unit
+    scale = height / picture.info["unit"]
     if width:
         scale = min(scale, width / picture.width)
     picture = picture.resize((max(1, round(picture.width * scale)), max(1, round(picture.height * scale))), Image.LANCZOS)

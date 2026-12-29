@@ -148,7 +148,12 @@ from rike import nickname
 photo = chat(["64 | [BOZ] ★Ana★: we have more ships", "148 | Bob: good morning my friends"]); lines_ = reader.lines(photo); print("recortes:", {k: v.size for k, v in reader.pictures.items()})
 ana = next(v for k, v in reader.pictures.items() if k[0] == "64" or "na" in k[1]); draw = ImageDraw.Draw(photo)
 assert abs(ana.width - draw.textlength("[BOZ] ★Ana★", font=font())) <= 5 and ana.mode == "RGBA", ana.size
-assert ana.getpixel((ana.width // 2, 0))[3] < 60 and 0 < ana.info["nick"] < ana.width / 2 and nickname.fit(ana, 22, 60, False).width <= 60
+assert 0 < ana.info["nick"] < ana.width / 2 and nickname.fit(ana, 22, 60, False).width <= 60
+# área pequena, com a primeira linha cortada ao meio: a letra não pode mudar de tamanho nem sair texto errado
+tall = chat([f"64 | [BOZ] Marina: we have {n} more ships here" for n in range(8)]); small = gamechat.Reader(); sizes = []
+for y in range(0, 60, 7):
+    small.lines(tall.crop((0, y, 440, y + 105))); sizes += [nickname.fit(p, 24).width for p in small.pictures.values()]
+print("tamanhos:", sizes); assert len(sizes) > 5 and max(sizes) - min(sizes) <= 0.15 * max(sizes), sizes
 class Pictures(Lines):
     pictures = {("64", "[TUR] Ana"): ana}
 shade = iter(range(9)); got.clear(); game.memory.seen.clear(); game.last = None; game.step(Pictures(["64 | [TUR] Ana: come here with ships"]))

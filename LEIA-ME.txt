@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.5.3
+﻿RIKETRANSLATOR 3.5.4
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -60,6 +60,7 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+3.5.4 - chat do jogo: nicks sempre do mesmo tamanho; linha cortada na borda da área é ignorada
 3.5.3 - chat do jogo: nicks iguais aos do jogo, com símbolos e emojis (dá para desligar)
 3.5.2 - chat do jogo: avisos do ADM separados, mensagens privadas com o nome certo, nada de texto de outras
         janelas

@@ -137,7 +137,7 @@ class Overlay:
             items = [(tr(self.sample), "#5ec8ff", tr("Arraste para mover. Use a roda do mouse para a largura."), False, None)]
         line, light = normal.metrics("linespace"), is_light(self.config["background"])
         items = [(*item[:4], item[4] and ImageTk.PhotoImage(
-            nickname.fit(item[4], line, self.config[self.key_width] // 2, dark=light), master=self.canvas)) for item in items]
+            nickname.fit(item[4], int(line * 0.9), self.config[self.key_width] // 2, dark=light), master=self.canvas)) for item in items]
         rows = layout(items, self.config[self.key_width] - 2 * PAD, normal.measure, bold.measure)
         self.pictures = [row[4] for row in rows]  # o Tk não guarda as imagens sozinho
         self.canvas.delete("all")

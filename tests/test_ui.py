@@ -143,7 +143,7 @@ def steps():
     assert sent == [("Ana", "x", True), ("Ana", "y", False), ("Ana", "y", False)], sent; app.config["chat_general"] = True; app.running = keep_running; app.pipeline = None
     # nick recortado do jogo
     from PIL import Image, ImageDraw
-    nick = Image.new("RGBA", (160, 23), (0, 0, 0, 0)); ImageDraw.Draw(nick).rectangle((0, 4, 159, 18), fill="#e8c020"); nick.info["nick"] = 40
+    nick = Image.new("RGBA", (160, 23), (0, 0, 0, 0)); ImageDraw.Draw(nick).rectangle((0, 4, 159, 18), fill="#e8c020"); nick.info.update(nick=40, unit=25)
     app.set_game_place("junto"); app.show_caption(app.session, Caption(0, "[A] Ana", "Venham para a ilha com os navios.", True, 0, True, True, "come", "en", "offline", ("64", "Ana"), picture=nick))
     pic = app.entries[-1]; assert app.overlay.pictures and app.history.images and app.history.text.dump("1.0", "end", image=True); shot("31-nick")
     app.config["split_live"] = True; app._lists(); shot("32-nick-dividido"); assert app.game_history.text.dump("1.0", "end", image=True); app.config["split_live"] = False; app._lists()

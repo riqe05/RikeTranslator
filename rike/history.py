@@ -125,7 +125,7 @@ class History:
             room = self.name_width - (self.name_font.measure(name) if name else 0)
             _picture, image = self.images.get((id(line.picture), room), (None, None))
             if image is None:  # o mesmo nick aparece muitas vezes: uma imagem serve para todas
-                image = ImageTk.PhotoImage(nickname.fit(line.picture, int((20 if self.narrow else 22) * self.scale), room,
+                image = ImageTk.PhotoImage(nickname.fit(line.picture, int((18 if self.narrow else 20) * self.scale), room,
                                                         not self.narrow), master=box)
                 self.images[id(line.picture), room] = line.picture, image
             spot = box.index("here")

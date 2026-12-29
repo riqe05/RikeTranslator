@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.5.3
+﻿RIKETRANSLATOR 3.5.4
 
 In the app, switch to English in "Ajustes" (Settings) > "Idioma do app".
 In English mode, captions are translated into English and you reply in English.

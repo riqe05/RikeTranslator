@@ -321,6 +321,8 @@ class Reader:
         self.ocr = RapidOCR(params=params)
         self.pictures: dict = {}  # (número, nome lido) -> recorte do nick, da última leitura
         self.picture = None
+        self.heights: deque = deque(maxlen=60)  # altura das últimas linhas lidas
+        self.unit = 0.0
 
     def lines(self, image) -> list:
         import numpy as np
@@ -331,7 +333,13 @@ class Reader:
         boxes = [(b[:, 0].min(), b[:, 1].min(), b[:, 1].max(), b[:, 0].max(), t)
                  for b, t in zip(result.boxes, result.txts)]
         self.pictures, lines = {}, []
-        for x, top, bottom, right, text in whole_lines(boxes):
+        whole = whole_lines(boxes)
+        self.heights.extend(float(bottom - top) for _x, top, bottom, _right, _text in whole)
+        self.unit = sorted(self.heights)[len(self.heights) // 2] if self.heights else 0
+        for x, top, bottom, right, text in whole:
+            at_edge = top <= 2 or bottom >= pixels.shape[0] - 2
+            if at_edge and len(self.heights) > 3 and bottom - top < self.unit * 0.72:
+                continue  # linha cortada ao meio pela borda da área: o texto sai errado
             self.picture = None
             line = self._only_message(pixels, x, top, bottom, right, text)
             if self.picture and (found := parse([line])):
@@ -385,7 +393,8 @@ class Reader:
             header, staff = HEADER.match(text), STAFF.match(text)
         if not has_name or not (header or staff):  # outro esquema de cores: vale só o ":"
             return text
-        self.picture = nickname.cut(pixels[max(0, top - 1):bottom + 1, x + max(0, name_columns[0] - 1):x + name_columns[-1] + 2])
+        self.picture = nickname.cut(pixels[max(0, top - 1):bottom + 1, x + max(0, name_columns[0] - 1):x + name_columns[-1] + 2],
+                                    self.unit)
         start = x + name_columns[-1] + 1
         if right - start < 12:
             return text
