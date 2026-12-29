@@ -9,6 +9,38 @@ def _runs(filled) -> list:
     return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
 
 
+def is_colon(mark, height: float) -> bool:
+    """`mark`: onde há tinta (altura, largura) numa coluna de letras. São dois pontinhos um em cima do outro?"""
+    dots = _runs(mark.any(axis=1))
+    return mark.shape[1] <= height * 0.2 and len(dots) == 2 and sum(b - a for a, b in dots) < height * 0.4
+
+
+def borders(line, first: int, last: int) -> tuple:
+    """Em "número | nick: mensagem", com o nick colorido de `first` a `last`: (onde ele começa, onde acaba, onde começa
+    a mensagem). Emojis brancos nas pontas fazem parte do nick. Sem a barra "|", devolve None."""
+    height = line.shape[0]
+    strong = line.max(axis=2)
+    ink = strong > 95
+    columns = _runs(ink.any(axis=0))
+    # a barra é cinza e fraca, mas é a primeira coluna bem mais alta que os números
+    tall = (strong[:, :int(first + height)] > 65).sum(axis=0)
+    bar = int(np.argmax(tall >= max(tall.max() * 0.8, height * 0.5)))
+    if tall[bar] < height * 0.5 or bar >= first or first - bar > height * 1.8:
+        return None
+    start = next((begin for begin, _end in columns if begin > bar + 1), None)
+    if start is None or start > first + 1:
+        return None
+    inside = [c for c in columns if c[0] >= start and c[0] <= last]
+    if len(inside) > 1 and is_colon(ink[:, inside[-1][0]:inside[-1][1]], height):
+        return start, inside[-1][0], inside[-1][1]
+    for begin, end in [c for c in columns if c[0] > last]:
+        if begin - last > height * 1.7:  # longe demais: esses dois-pontos já são da mensagem
+            break
+        if is_colon(ink[:, begin:end], height):
+            return start, begin, end
+    return start, last + 1, last + 1
+
+
 def cut(line, unit: float = 0):
     """`line`: pontos (altura, largura, RGB) só com o nick; `unit`: altura comum das linhas deste chat.
     Devolve a imagem com fundo transparente, ou None."""
@@ -22,9 +54,8 @@ def cut(line, unit: float = 0):
     columns = _runs((alpha > 0.25).any(axis=0))
     if len(columns) > 1:
         begin, end = columns[-1]
-        dots = _runs((alpha[:, begin:end] > 0.25).any(axis=1))
-        if end - begin <= height * 0.2 and len(dots) == 2 and sum(b - a for a, b in dots) < height * 0.4:
-            alpha[:, begin:] = 0  # os dois-pontos do fim
+        if is_colon(alpha[:, begin:end] > 0.25, height):  # os do fim do nick
+            alpha[:, begin:] = 0
             columns.pop()
     if not columns or columns[-1][1] - columns[0][0] < height * 0.5:
         return None

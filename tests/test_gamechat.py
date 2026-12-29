@@ -149,6 +149,22 @@ photo = chat(["64 | [BOZ] ★Ana★: we have more ships", "148 | Bob: good morni
 ana = next(v for k, v in reader.pictures.items() if k[0] == "64" or "na" in k[1]); draw = ImageDraw.Draw(photo)
 assert abs(ana.width - draw.textlength("[BOZ] ★Ana★", font=font())) <= 5 and ana.mode == "RGBA", ana.size
 assert 0 < ana.info["nick"] < ana.width / 2 and nickname.fit(ana, 22, 60, False).width <= 60
+# emojis no nick: sem a barra e sem os dois-pontos na leitura, a mensagem não pode grudar na do jogador de cima
+def emoji_line(image, y, number, nick, message, skull=True):
+    draw, x = ImageDraw.Draw(image), 8
+    draw.text((x, y), f"{number} ", font=font(), fill="#707070"); x += draw.textlength(f"{number} ", font=font())
+    draw.line((x + 1, y - 1, x + 1, y + 19), fill="#585858"); x += 9
+    for side in (0, 1):
+        if side: draw.text((x, y), nick, font=font(), fill="#c8a018"); x += draw.textlength(nick, font=font()) + 3
+        for color in ("#f0f0f0", "#f0a020")[::-1 if side else 1]:
+            draw.ellipse((x, y + 1, x + 15, y + 16), fill=color); draw.rectangle((x + 4, y + 6, x + 6, y + 9), fill="#101010"); x += 18
+    draw.text((x + 1, y), ": " + message, font=font(), fill="#d8d8d8")
+photo = chat(["452 | Marina: el barco esta listo", "", "452 | Marina: vamos a la isla", ""])
+emoji_line(photo, 31, "389", "ProFeno", "todos los piratas vienen"); emoji_line(photo, 77, "389", "ProFeno", "XD"); emoji = gamechat.parse(reader.lines(photo)); print("emojis:", emoji)
+assert [m[0] for m in emoji] == ["452", "389", "452", "389"] and all("Fen" in emoji[n][1] for n in (1, 3)) and "piratas" in emoji[1][2] and emoji[3][2].upper() == "XD", emoji
+assert reader.pictures[emoji[1][:2]].width > ImageDraw.Draw(photo).textlength("ProFeno", font=font()) + 60  # os emojis das duas pontas
+assert gamechat.parse(["452 | [A] Ana: hello all", "389Bobsee you"], {"389"}) == [("452", "[A] Ana", "hello all")] and gamechat.parse(["452 | [A] Ana: we need", "50 ships"], {"389"})[0][2] == "we need 50 ships"
+n = gamechat.Names(); assert n.best("77", "·") == "Jogador 77"
 # área pequena, com a primeira linha cortada ao meio: a letra não pode mudar de tamanho nem sair texto errado
 tall = chat([f"64 | [BOZ] Marina: we have {n} more ships here" for n in range(8)]); small = gamechat.Reader(); sizes = []
 for y in range(0, 60, 7):

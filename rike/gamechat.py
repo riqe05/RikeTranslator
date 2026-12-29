@@ -113,8 +113,9 @@ def has_numbers(lines: list) -> bool:
     return any((found := HEADER.match(line)) and (found.group(1) or found.group(2)) for line in lines)
 
 
-def parse(lines: list) -> list:
-    """Linhas -> (número, nome, mensagem). Linhas sem cabeçalho continuam a mensagem de cima."""
+def parse(lines: list, known=()) -> list:
+    """Linhas -> (número, nome, mensagem). Linhas sem cabeçalho continuam a mensagem de cima.
+    `known`: números de jogadores já vistos."""
     has_header = has_headers(lines)
     out: list = []
     current = None
@@ -140,6 +141,8 @@ def parse(lines: list) -> list:
         elif not has_header:  # chat sem número nem tag: "Nome: mensagem"
             name, colon, text = line.partition(":")
             out.append(["", clean_name(name), text.strip()] if colon else ["", "", line])
+        elif (glued := re.match(r"\W*(\d{2,5})\W{0,2}[^\W\d]", line)) and glued.group(1) in known:
+            current = None  # outro jogador, lido grudado: "389Nomemensagem"
         elif current and line:
             current[2] = f"{current[2]} {line}".strip()
     return [(number, name, re.sub(r"\s+", " ", LINK.sub(" ", text)).strip()) for number, name, text in out]
@@ -251,7 +254,8 @@ class Names:
         tag, nick = self.split(name)
         groups = self.people.get(number, [])
         if not groups:
-            return name, name
+            nobody = number and len(re.findall(r"\w", nick)) < 2  # só símbolos e emojis
+            return (tr("Jogador {n}", n=number) if nobody else name), name
         if self.unreadable(nick):
             readings = max(groups, key=len)
         else:
@@ -342,6 +346,8 @@ class Reader:
                 continue  # linha cortada ao meio pela borda da área: o texto sai errado
             self.picture = None
             line = self._only_message(pixels, x, top, bottom, right, text)
+            if not line:
+                continue
             if self.picture and (found := parse([line])):
                 self.pictures[found[0][:2]] = self.picture
             lines.append((float(x), float(top), float(bottom), line))
@@ -360,6 +366,9 @@ class Reader:
         name_columns = columns[:1]
         for column in columns[1:]:
             gap = column - name_columns[-1]
+            if gap > height * 0.4 and len(name_columns) < 5:  # um ponto colorido do fundo, antes do nick
+                name_columns = [column]
+                continue
             if gap > height * 2:
                 break
             if gap > height * 0.55:  # letras brancas no meio: a mensagem já começou, e a cor é do fundo do jogo
@@ -369,6 +378,9 @@ class Reader:
             name_columns.append(column)
         has_name = len(name_columns) >= 10
 
+        if has_name and name_columns[0] > height * 0.4:
+            if player := self._player(pixels, x, top, bottom, right, text, name_columns[0], name_columns[-1]):
+                return player
         at_start = has_name and name_columns[0] < height * 0.5 and self._staff_color(line, colored, name_columns)
         if at_start and (private := WHISPER.match(text)):  # o resto é como uma linha comum
             text = text[private.end():]
@@ -383,6 +395,10 @@ class Reader:
             text = f"{tag.group(1)} | {tag.group(2)}"
         header, staff = HEADER.match(text), STAFF.match(text)
         if not header and not staff:
+            if has_name and height * 0.4 < name_columns[0] < height * 4 and re.match(r"\W*\d{2,5}", text):
+                loose = re.match(r"\W*(\d{2,5})\s+(\D[^:]*:.*)$", text)
+                if not loose:
+                    return ""  # é outro jogador, mas não deu para separar: melhor esperar a próxima leitura
             if not has_name or ":" not in text:
                 return text
             loose = re.match(r"^\s*(\d{1,5})\s+(\D.*)$", text)
@@ -411,6 +427,27 @@ class Reader:
         if ":" not in rest:  # sem ":" na leitura, a mensagem ficou grudada no apelido
             name = name[:max(3, len(name) - len(message))]
         return f"{number} | {name}: {message}" if number else f"{name}: {message}"
+
+    def _player(self, pixels, x, top, bottom, right, text: str, first: int, last: int) -> str:
+        """Linha de um jogador, separada pelo desenho: com emojis no nick, o leitor perde a barra e os dois-pontos."""
+        places = nickname.borders(pixels[top:bottom, x:right], first, last)
+        if not places:
+            return ""
+        start, end, message_at = places
+        header = HEADER.match(text)
+        if header and (header.group(1) or header.group(2)) and ":" in header.group(3):
+            number, (name, _colon, after) = header.group(1) or header.group(2), header.group(3).partition(":")
+        else:
+            number = "".join(re.findall(r"\d", self._read(pixels, x, top, bottom, x + first))) if start < first else ""
+            number = re.match(r"\d{0,5}", number).group() or re.match(r"\W*(\d{0,5})", text).group(1)
+            name, after = self._read(pixels, x + first, top, bottom, x + min(end, last + 1)).strip(" :"), ""
+        if not number:
+            return ""
+        self.picture = nickname.cut(pixels[max(0, top - 1):bottom + 1, x + start:x + end], self.unit)
+        message = self._read(pixels, x + message_at + 1, top, bottom, right).strip() if right - x - message_at >= 8 else ""
+        if ":" not in after and len(after.strip()) > len(message) + 3:  # o recorte perdeu a primeira palavra
+            message = after.strip()
+        return f"{number} | {name.replace(':', '') or '·'}: {message}"
 
     def _read(self, pixels, left, top, bottom, right) -> str:
         found = self.ocr(pixels[top:bottom, left:right][:, :, ::-1].copy(), use_det=False, use_cls=False, use_rec=True)
@@ -488,7 +525,7 @@ class GameChat(threading.Thread):
                 self.on_numbered()
         elif self.numbered:  # não é o chat: outra janela está na frente do jogo
             return
-        messages = parse(lines)
+        messages = parse(lines, self.names.people)
         for number, name, _text in messages:
             self.names.see(number, name)
         found, shown = getattr(reader, "pictures", {}), []
