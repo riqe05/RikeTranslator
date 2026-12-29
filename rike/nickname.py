@@ -1,12 +1,28 @@
 """O nick recortado da tela do jogo: aparece igual, com os símbolos, o negrito e os emojis."""
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 
 def _runs(filled) -> list:
     """[(começo, fim)] dos trechos seguidos com alguma coisa."""
     edges = np.flatnonzero(np.diff(np.concatenate([[0], filled.astype(int), [0]])))
     return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
+
+
+def on_black(pixels):
+    """Apaga o jogo que aparece atrás do chat (mar, areia) e deixa só as letras. `pixels`: (altura, largura, RGB)."""
+    values = pixels.astype(float)
+    strong = values.max(axis=2)
+    if np.median(strong) < 45 and np.percentile(strong, 70) < 70:
+        return pixels  # fundo já é escuro
+    # no mar quase não há vermelho, e as letras brancas, amarelas, cinzas e vermelhas têm bastante
+    sea = np.median(values[..., 2] - values[..., 0]) > 12
+    light = values[..., 0] if sea else strong
+    around = Image.fromarray(light.astype("uint8")).filter(ImageFilter.MedianFilter(21))
+    if sea:  # a água deixa a letra branca azulada, e ela passaria por colorida
+        values[..., 1:] = np.minimum(values[..., 1:], values[..., :1])
+    alpha = np.clip((light - np.asarray(around, float) - 14) / 60, 0, 1)
+    return np.clip(values * alpha[..., None], 0, 255).astype("uint8")
 
 
 def is_colon(mark, height: float) -> bool:
@@ -17,7 +33,7 @@ def is_colon(mark, height: float) -> bool:
 
 def borders(line, first: int, last: int) -> tuple:
     """Em "número | nick: mensagem", com o nick colorido de `first` a `last`: (onde ele começa, onde acaba, onde começa
-    a mensagem). Emojis brancos nas pontas fazem parte do nick. Sem a barra "|", devolve None."""
+    a mensagem). Emojis brancos nas pontas fazem parte do nick."""
     height = line.shape[0]
     strong = line.max(axis=2)
     ink = strong > 95
@@ -27,10 +43,15 @@ def borders(line, first: int, last: int) -> tuple:
     alone = [tall[c] - (tall[c - 4:c - 1].sum() + tall[c + 2:c + 5].sum()) / 6 for c in range(4, len(tall) - 4)]
     bar = int(np.argmax(alone))
     if alone[bar] < height * 0.45 or first - bar > height * 1.8:
-        return None
-    start = next((begin for begin, _end in columns if begin > bar + 1), None)
-    if start is None or start > first + 1:
-        return None
+        # a barra sumiu no fundo: o nick começa nas letras e emojis claros encostados no colorido
+        start = first
+        for begin, end in reversed([c for c in columns if c[0] < first]):
+            if start - end > height * 0.45 or strong[:, begin:end].max() < 175:
+                break
+            start = begin
+    else:
+        start = next((begin for begin, _end in columns if begin > bar + 1), first)
+        start = min(start, first)
     inside = [c for c in columns if c[0] >= start and c[0] <= last]
     if len(inside) > 1 and is_colon(ink[:, inside[-1][0]:inside[-1][1]], height):
         return start, inside[-1][0], inside[-1][1]

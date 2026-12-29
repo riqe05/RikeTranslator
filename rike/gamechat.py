@@ -3,6 +3,7 @@ import json
 import re
 import sys
 import threading
+import time
 import unicodedata
 from collections import Counter, deque
 from difflib import SequenceMatcher, get_close_matches
@@ -135,7 +136,7 @@ def parse(lines: list, known=()) -> list:
         elif header:
             number, rest = header.group(1) or header.group(2) or "", header.group(3)
             name, colon, text = rest.partition(":")
-            current = [number, clean_name(name), text.strip()] if colon else None
+            current = ["" if number == "0" else number, clean_name(name), text.strip()] if colon else None
             if current:
                 out.append(current)
         elif not has_header:  # chat sem número nem tag: "Nome: mensagem"
@@ -243,6 +244,16 @@ class Names:
                 return
         groups.append(deque([(tag, nick)], maxlen=40))
 
+    def number_of(self, name: str) -> str:
+        """Número de quem tem este nick, quando o da linha não deu para ler."""
+        nick, found = self.split(name)[1], []
+        if self.unreadable(nick):
+            return ""
+        for number, groups in self.people.items():
+            found.append((max((_alike(nick, other) for readings in groups for _tag, other in readings), default=0), number))
+        score, number = max(found, default=(0, ""))
+        return number if score >= 0.75 else ""
+
     def best(self, number: str, name: str) -> str:
         shown, nick = self._best(number, name)
         right = self.corrections and self.corrections.nick(number, nick)
@@ -330,7 +341,7 @@ class Reader:
 
     def lines(self, image) -> list:
         import numpy as np
-        pixels = np.asarray(image.convert("RGB"))
+        pixels = nickname.on_black(np.asarray(image.convert("RGB")))
         result = self.ocr(pixels[:, :, ::-1].copy(), use_det=True, use_cls=False, use_rec=True)
         if getattr(result, "boxes", None) is None or result.txts is None:
             return []
@@ -378,7 +389,9 @@ class Reader:
             name_columns.append(column)
         has_name = len(name_columns) >= 10
 
-        if has_name and name_columns[0] > height * 0.4:
+        gold = colored & (line[..., 0] - line[..., 2] > 45) & (line[..., 1] > line[..., 0] * 0.55)
+        golden = has_name and int(gold[:, name_columns].any(axis=0).sum()) >= len(name_columns) * 0.6
+        if has_name and (name_columns[0] > height * 0.4 or golden) and name_columns[0] < height * 6:
             if player := self._player(pixels, x, top, bottom, right, text, name_columns[0], name_columns[-1]):
                 return player
         at_start = has_name and name_columns[0] < height * 0.5 and self._staff_color(line, colored, name_columns)
@@ -430,19 +443,17 @@ class Reader:
 
     def _player(self, pixels, x, top, bottom, right, text: str, first: int, last: int) -> str:
         """Linha de um jogador, separada pelo desenho: com emojis no nick, o leitor perde a barra e os dois-pontos."""
-        places = nickname.borders(pixels[top:bottom, x:right], first, last)
-        if not places:
-            return ""
-        start, end, message_at = places
+        start, end, message_at = nickname.borders(pixels[top:bottom, x:right], first, last)
+        if message_at == last + 1 and ":" not in text and not re.match(r"\W*\d", text):
+            return ""  # sem os dois-pontos em lugar nenhum, a cor não é de um nick
         header = HEADER.match(text)
         if header and (header.group(1) or header.group(2)) and ":" in header.group(3):
             number, (name, _colon, after) = header.group(1) or header.group(2), header.group(3).partition(":")
         else:
-            number = "".join(re.findall(r"\d", self._read(pixels, x, top, bottom, x + first))) if start < first else ""
-            number = re.match(r"\d{0,5}", number).group() or re.match(r"\W*(\d{0,5})", text).group(1)
+            number = "".join(re.findall(r"\d", self._read(pixels, x, top, bottom, x + start))) if start >= 8 else ""
+            number = number[:5] or re.match(r"\W*(\d{0,5})", text).group(1)
             name, after = self._read(pixels, x + first, top, bottom, x + min(end, last + 1)).strip(" :"), ""
-        if not number:
-            return ""
+        number = number or "0"  # não deu para ler: o nome diz quem é
         self.picture = nickname.cut(pixels[max(0, top - 1):bottom + 1, x + start:x + end], self.unit)
         message = self._read(pixels, x + message_at + 1, top, bottom, right).strip() if right - x - message_at >= 8 else ""
         if ":" not in after and len(after.strip()) > len(message) + 3:  # o recorte perdeu a primeira palavra
@@ -498,7 +509,7 @@ def grab(region):
 class GameChat(threading.Thread):
     def __init__(self, region, on_message, on_error, reader=Reader, capture=grab, light=False,
                  numbered=False, on_numbered=lambda: None, corrections=None,
-                 nicks=None):
+                 nicks=None, on_seen=lambda seen: None):
         super().__init__(daemon=True, name="chat-do-jogo")
         self.region, self.on_message, self.on_error = region, on_message, on_error
         self.reader, self.capture, self.light, self.every = reader, capture, light, 3.0 if light else 1.2
@@ -506,6 +517,7 @@ class GameChat(threading.Thread):
         self.numbered, self.on_numbered = numbered, on_numbered  # este chat tem "número | nome:"?
         self.halted = threading.Event()
         self.last = None
+        self.on_seen, self.seen, self.seen_at = on_seen, True, time.monotonic()  # o chat está à vista?
         self.cuts: dict = {}  # número (ou nome) -> últimos recortes do nick
         self.pictures: dict = {}  # nome mostrado -> recorte do nick
 
@@ -516,6 +528,9 @@ class GameChat(threading.Thread):
         image = self.capture(self.region())
         stamp = image.convert("L").tobytes()
         if stamp == self.last:  # nada mudou na tela: não gasta processador
+            if self.seen:
+                self.seen_at = time.monotonic()
+            self._notice(self.seen)
             return
         self.last = stamp
         lines = reader.lines(image)
@@ -524,18 +539,31 @@ class GameChat(threading.Thread):
                 self.numbered = True
                 self.on_numbered()
         elif self.numbered:  # não é o chat: outra janela está na frente do jogo
+            self._notice(False)
             return
+        self.seen_at = time.monotonic()
+        self._notice(True)
         messages = parse(lines, self.names.people)
         for number, name, _text in messages:
-            self.names.see(number, name)
+            if number[:-1] not in self.names.people:
+                self.names.see(number, name)
         found, shown = getattr(reader, "pictures", {}), []
         for number, name, text in messages:
+            if len(number) > 1 and number not in self.names.people and number[:-1] in self.names.people:
+                number = number[:-1]  # a barra foi lida como 1: "3891"
+            number = number or ("" if name.split(" ")[0] in TAGS else self.names.number_of(name))
             best = self.names.best(number, name)
             shown.append((number, best, text))
             self._keep_picture(number, best, found.get((number, name)) or found.get(("", name)))
         for name, text in self.memory.new(shown):
             if not self.halted.is_set():
                 self.on_message(name, text)
+
+    def _notice(self, seen: bool) -> None:
+        """Avisa quando o chat some da área por mais de 8 s: o que passar nesse tempo não dá para ler."""
+        if seen != self.seen and (seen or time.monotonic() - self.seen_at > 8):
+            self.seen = seen
+            self.on_seen(seen)
 
     def _keep_picture(self, number: str, name: str, picture) -> None:
         """Um recorte pode sair cortado ou com sobra: vale o de largura do meio entre os últimos."""

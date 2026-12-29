@@ -62,6 +62,7 @@ class App:
         self.running = self.loading = self.listening = False
         self.after_load: list = []
         self.status_text, self.names_text = tr("Pronto."), ""
+        self.names_before = ""
         self.people: dict = {}
         self.entries: list = []  # Line, desde que o app abriu
         self.session = self.chats = 0
@@ -896,8 +897,20 @@ class App:
         game = self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
                              numbered=self.config["chat_numbered"],
                              on_numbered=lambda: self.post(self.set, "chat_numbered", True),
-                                    corrections=self.corrections, nicks=HOME / "nicks.json")
+                                    corrections=self.corrections, nicks=HOME / "nicks.json",
+                                    on_seen=lambda seen: self.post(self.chat_seen, session, seen))
         self.game.start()
+
+    def chat_seen(self, session: int, seen: bool) -> None:
+        """Avisa na lateral quando o chat do jogo sai da vista, e volta ao texto de antes quando ele reaparece."""
+        hidden = tr("Não estou vendo o chat do jogo. O que passar agora não será traduzido.")
+        if session != self.session or not self.running:
+            return
+        if not seen and self.names_text != hidden:
+            self.names_before = self.names_text
+            self.set_names(hidden)
+        elif seen and self.names_text == hidden:
+            self.set_names(self.names_before)
 
     def _stop_game_chat(self) -> None:
         if self.game:

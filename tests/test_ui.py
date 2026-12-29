@@ -146,6 +146,7 @@ def steps():
     names = {tkinter.Misc._register(root, lambda: None, needcleanup=0) for _ in range(50)}; assert len(names) == 50
     for name in names: root.tk.deletecommand(name)
     assert tkinter.Misc._register(root, lambda: None) not in names
+    before = app.names_text; keep_running, app.running = app.running, True; app.chat_seen(app.session, False); assert "chat do jogo" in app.names_text; app.chat_seen(app.session, True); assert app.names_text == before; app.running = keep_running
     # nick recortado do jogo
     from PIL import Image, ImageDraw
     nick = Image.new("RGBA", (160, 23), (0, 0, 0, 0)); ImageDraw.Draw(nick).rectangle((0, 4, 159, 18), fill="#e8c020"); nick.info.update(nick=40, unit=25)

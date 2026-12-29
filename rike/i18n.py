@@ -162,6 +162,8 @@ EN = {
     "Mostrar os nicks iguais aos do jogo": "Show nicknames exactly as in the game",
     "Usa o nick recortado da tela, com símbolos e emojis. Desligado, mostra em letras comuns.":
         "Uses the nickname cut from the screen, with symbols and emojis. When off, plain letters are shown.",
+    "Não estou vendo o chat do jogo. O que passar agora não será traduzido.":
+        "I can't see the game chat. Messages passing now will not be translated.",
     # atalhos, destaques e atualização
     "Atalhos": "Hotkeys", "Iniciar ou parar": "Start or stop", "O que ele disse?": "What did they say?",
     "Esconder a legenda": "Hide the captions", "Mover a legenda": "Move the captions", "Responder": "Reply",

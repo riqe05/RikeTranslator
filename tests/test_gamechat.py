@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(encoding="utf-8", errors="replace")
 from PIL import Image, ImageDraw, ImageFont
-from rike import gamechat, pirata
+from rike import gamechat, nickname, pirata
 from rike.config import Config, Dictionary
 from rike.pipeline import Pipeline
 
@@ -144,7 +144,6 @@ assert got == [("[TUR] Ana", "we need many ships")], got  # sem número na tela 
 assert pipe.process_game("x", "kuzen").text == "Primo." and pipe.process_game("x", "evet").text == "Sim."
 if sys.platform == "win32": print("janelas:", len({w for row in gamechat.owners([0, 0, 600, 400]) for w in row})); assert gamechat.grab([0, 0, 200, 100]).size == (200, 100)
 # o nick é recortado da tela, sem os dois-pontos nem a mensagem
-from rike import nickname
 photo = chat(["64 | [BOZ] ★Ana★: we have more ships", "148 | Bob: good morning my friends"]); lines_ = reader.lines(photo); print("recortes:", {k: v.size for k, v in reader.pictures.items()})
 ana = next(v for k, v in reader.pictures.items() if k[0] == "64" or "na" in k[1]); draw = ImageDraw.Draw(photo)
 assert abs(ana.width - draw.textlength("[BOZ] ★Ana★", font=font())) <= 5 and ana.mode == "RGBA", ana.size
@@ -165,6 +164,20 @@ assert [m[0] for m in emoji] == ["452", "389", "452", "389"] and all("Fen" in em
 assert reader.pictures[emoji[1][:2]].width > ImageDraw.Draw(photo).textlength("ProFeno", font=font()) + 60  # os emojis das duas pontas
 assert gamechat.parse(["452 | [A] Ana: hello all", "389Bobsee you"], {"389"}) == [("452", "[A] Ana", "hello all")] and gamechat.parse(["452 | [A] Ana: we need", "50 ships"], {"389"})[0][2] == "we need 50 ships"
 n = gamechat.Names(); assert n.best("77", "·") == "Jogador 77"
+# o mar do jogo atrás do chat, claro ou escuro
+import numpy as np
+def over_sea(image, color):
+    text = np.asarray(image).astype(float); cover = np.clip((text.max(axis=2) - 25) / 90, 0, 1)[..., None]
+    waves = np.sin(np.arange(image.height)[:, None] / 5 + np.arange(image.width)[None] / 23)[..., None] * 14
+    return Image.fromarray(np.clip(text * cover + (np.array(color) + waves) * (1 - cover), 0, 255).astype("uint8"))
+for sea in ((15, 45, 60), (25, 85, 120), (40, 130, 170)):
+    wet = gamechat.parse(reader.lines(over_sea(photo, sea))); print("mar:", wet)
+    assert [m[0] for m in wet] == ["452", "389", "452", "389"] and all("Fen" in wet[n][1] for n in (1, 3)) and "piratas" in wet[1][2], wet
+dark = np.asarray(photo); assert nickname.on_black(dark) is dark
+n = gamechat.Names(); n.see("389", "IBuProFeno"); assert n.number_of("fBuProFeno") == "389" and n.number_of("Marina") == ""
+# some da vista: avisa uma vez, e de novo quando volta
+views, clock = [], [100.0]; spy = gamechat.GameChat(lambda: 0, lambda n, t: None, print, numbered=True, on_seen=views.append); real_time, gamechat.time = gamechat.time, type("T", (), {"monotonic": staticmethod(lambda: clock[0])})
+spy.seen_at = 100.0; spy._notice(False); clock[0] = 109; spy._notice(False); spy._notice(False); spy._notice(True); assert views == [False, True]; gamechat.time = real_time
 # área pequena, com a primeira linha cortada ao meio: a letra não pode mudar de tamanho nem sair texto errado
 tall = chat([f"64 | [BOZ] Marina: we have {n} more ships here" for n in range(8)]); small = gamechat.Reader(); sizes = []
 for y in range(0, 60, 7):

@@ -39,7 +39,7 @@ class Pipeline(threading.Thread):
         self.cv = threading.Condition()
         self.finals: deque = deque(maxlen=4)
         self.chats: deque = deque(maxlen=8)
-        self.games: deque = deque(maxlen=6)
+        self.games: deque = deque(maxlen=20)  # ao voltar para o jogo chegam várias de uma vez
         self.shown: deque = deque(maxlen=6)  # últimas traduções do jogo
         self.preview = None
         self.last_language = "tr"
