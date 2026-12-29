@@ -10,6 +10,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import colorchooser, messagebox
 
+from . import tkfix  # noqa: F401  antes de criar qualquer janela
 import customtkinter as ctk
 
 from . import __version__, hotkeys, i18n, icons, logs, pages, pirata, theme, update
@@ -17,12 +18,13 @@ from .audio import Capture, Segmenter, find_teamspeak
 from .config import AUTO, DEFAULT, HOME, LANGUAGES, Config, Dictionary, mentions, save_history
 from .corrections import Corrections
 from .fix import Fix
-from .gamechat import GameChat
+from .gamechat import GameChat, Reader, check, grab
 from .history import History, Line
 from .i18n import tr
 from .overlay import Overlay
 from .popup import ReplyPopup
 from .preview import LivePreview
+from .status import StatusPanel
 from .selector import Selector
 from .tooltip import Tooltip
 from .ts3 import Speakers, TS3Query
@@ -32,6 +34,7 @@ ENGINES = {"offline": "No meu PC", "google": "Google"}
 CODES = {code: name for name, (code, _nllb) in LANGUAGES.items()} | {"pt": "Português"}
 TABS = ("Ao vivo", *pages.PAGES)
 GAME_COLOR = "#f2c14e"
+NICKS = HOME / "nicks-do-jogo.json"  # o nicks.json das versões 3.5 podia ter números cortados
 HINTS = {  # explicação de cada opção da parte de cima, conforme a escolha
     "Ouvir em": lambda v: "O app descobre o idioma a cada frase. Pode errar em frases curtas." if v == AUTO else
                           "Idioma que as pessoas falam no TeamSpeak. Dá para mudar por pessoa em Pessoas.",
@@ -60,7 +63,13 @@ class App:
         self.recognizer = self.translator = self.pipeline = self.capture = self.ts3 = None
         self.running = self.loading = self.listening = False
         self.after_load: list = []
-        self.status_text, self.names_text = tr("Pronto."), ""
+        # as três bolinhas da lateral: parte -> (texto, estado)
+        self.states = {"voice": (tr("Pronto."), "off"), "names": (tr("Desligado"), "off"), "game": (tr("Desligado"), "off")}
+        self.settings_tab = "Geral"
+        self.sample = None  # prévia da tela Legenda
+        self.move_buttons: dict = {}
+        self.area_report = None  # conferência da área do chat
+        self.checking = False
         self.people: dict = {}
         self.entries: list = []  # Line, desde que o app abriu
         self.session = self.chats = 0
@@ -140,14 +149,7 @@ class App:
         self.meter = ctk.CTkProgressBar(side, height=4, fg_color=theme.SELECTED, progress_color=theme.ACCENT)
         self.meter.pack(side="bottom", fill="x", padx=20, pady=(8, 0))
         self.meter.set(0)
-        self.names_status = theme.label(side, self.names_text, 12, theme.MUTED, wraplength=158, height=16)
-        self.names_status.pack(side="bottom", fill="x", padx=(39, 10))
-        line = ctk.CTkFrame(side, fg_color="transparent")
-        line.pack(side="bottom", fill="x", padx=(22, 10))
-        self.dot = theme.label(line, "●", 13, theme.RED, height=18)
-        self.dot.pack(side="left", anchor="n")
-        self.status = theme.label(line, self.status_text, 13, height=18, wraplength=158)
-        self.status.pack(side="left", padx=(6, 0))
+        self.panel = StatusPanel(side, self.states)
 
     def _live(self) -> None:
         page = self.live_page
@@ -244,7 +246,8 @@ class App:
                            text_color=theme.TEXT if chosen else theme.SOFT, font=theme.font(15, chosen))
         for child in self.pages.winfo_children():
             child.destroy()
-        self.people_frame = None
+        self.people_frame = self.sample = None
+        self.move_buttons = {}
         # Ao vivo nunca é destruída: guarda o que está sendo escrito na resposta
         if tab in pages.PAGES:
             self.live_page.pack_forget()
@@ -255,6 +258,11 @@ class App:
             self.live_page.pack(fill="both", expand=True)
             self.history.bottom()
             self.game_history.bottom()
+
+    def show_settings(self, group: str) -> None:
+        """Troca a aba de Ajustes depois do clique: o botão clicado é recriado junto."""
+        self.settings_tab = group
+        self.root.after(10, lambda: self.tab == "Ajustes" and self.show_tab("Ajustes"))
 
     def _line_place(self, line: Line) -> tuple:
         if line.icon == "⚓":
@@ -270,7 +278,7 @@ class App:
         history.rewrite(line, color)
         for overlay in self._captions():
             overlay.replace(line.key, f"{line.icon} {line.name}".strip(),
-                            shorten(line.text) if line.icon else line.text)
+                            shorten(line.text) if line.icon else line.text, line.picture)
 
     # ---------- frases de Ao vivo ----------
     def _target(self) -> str:
@@ -402,7 +410,7 @@ class App:
             old = line.name
             for other in self.entries:
                 if other.who and other.who[0] == line.who[0] and other.name == old:
-                    other.name = name
+                    other.name, other.picture = name, None
                     self._rewrite(other)
 
         return Fix(self.root, tr("Corrigir nick"), "", line.name,
@@ -467,16 +475,22 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def set_state(self, part: str, note: str, state: str) -> None:
+        """`part`: voice, names ou game; `state`: on (verde), wait (laranja), bad (vermelho) ou off (cinza)."""
+        self.states[part] = note, state
+        self.panel.show(part, note, state)
+
     def update_status(self) -> None:
+        note, state = self.states["voice"]
+        self.set_state("voice", note, "on" if self.listening else "wait" if self.loading else
+                       "bad" if self.running or state == "bad" else "off")
         color = theme.GREEN if self.listening else theme.RED
-        self.dot.configure(text_color=color)
-        self.status.configure(text=self.status_text[:140])
         if self.tray and getattr(self, "tray_color", None) != color:
             self.tray_color = color
             self.tray.set_color(color)
 
-    def set_status(self, text: str) -> None:
-        self.status_text = text
+    def set_status(self, text: str, state: str = "") -> None:
+        self.states["voice"] = text, state
         self.update_status()
 
     def set_listening(self, on: bool) -> None:
@@ -484,8 +498,7 @@ class App:
         self.update_status()
 
     def set_names(self, text: str) -> None:
-        self.names_text = text
-        self.names_status.configure(text=text)
+        self.set_state("names", text, "on" if text == tr("Conectado") else "bad")
 
     def set_level(self, level: float) -> None:
         self.meter.set(min(1, level * 3))
@@ -506,23 +519,40 @@ class App:
         return [self.overlay] + ([self.game_overlay] if self.config["game_place"] == "separado" else [])
 
     def _refresh_captions(self) -> None:
+        """A prévia da tela Legenda muda na hora; as legendas que já estão na tela do jogo também."""
         for overlay in self._captions():
             overlay.apply_alpha()
-            overlay.preview()
+            overlay.draw()
+        if self.sample:
+            self.sample.draw()
 
-    def set_game_place(self, place: str) -> None:
+    def set_game_place(self, place: str, show: bool = True) -> None:
         self.set("game_place", place)
         self.game_overlay.clear()
         self.game_overlay.hidden = self.overlay.hidden
-        if place == "separado":
+        if place == "separado" and show:
             self.game_overlay.preview()
         self.root.after(10, lambda: self.tab == "Chat do jogo" and self.show_tab(self.tab))
 
-    def move_game_caption(self) -> None:
-        self.game_overlay.toggle_moving()
-        covering = not self.game_overlay.moving and self.game_overlay.covers(self.config["chat_region"])
+    def move_caption(self, which: str = "voice") -> None:
+        """Liga ou desliga o "arrastar" de uma das legendas. A do chat do jogo ganha lugar próprio no primeiro uso."""
+        if which == "game" and self.config["game_place"] != "separado":
+            self.set_game_place("separado", False)
+        overlay = self.game_overlay if which == "game" else self.overlay
+        overlay.toggle_moving()
+        covering = (self.config["game_chat"] and not overlay.moving and overlay.covers(self.config["chat_region"]))
         self.notice.configure(text=tr("Essa legenda está em cima da área do chat. Mude de lugar para o app conseguir "
                                       "ler as mensagens.") if covering else "", text_color=theme.RED)
+        self.refresh_move_buttons()
+
+    def refresh_move_buttons(self) -> None:
+        for which, button in self.move_buttons.items():
+            moving = (self.game_overlay if which == "game" else self.overlay).moving
+            if button.winfo_exists():
+                button.configure(text=tr("Fixar aqui") if moving else tr(pages.MOVERS[which]),
+                                 fg_color=theme.ACCENT if moving else theme.SELECTED,
+                                 hover_color=theme.ACCENT_HOVER if moving else theme.BORDER,
+                                 text_color=theme.ON_ACCENT if moving else theme.TEXT)
 
     def set_speed(self, name: str) -> None:
         self.set("speed", name)
@@ -540,8 +570,13 @@ class App:
             return
         self.set("ui_language", code)
         i18n.set_language(code)
-        self.status_text = tr("Ouvindo o TeamSpeak." if self.listening else "Parado.")
-        self.names_text = ""
+        # troca o idioma dos textos que já estão na lateral
+        names, game = self.states["names"][1], self.states["game"][1]
+        self.states = {"voice": (tr("Ouvindo" if self.listening else "Parado"), ""),
+                       "names": (tr("Conectado" if names == "on" else "Desligado"), names if names == "on" else "off"),
+                       "game": (tr("Lendo" if game == "on" else "Procurando o chat…" if self.game else "Desligado"),
+                                game if game == "on" else "wait" if self.game else "off")}
+        self.area_report = None
         self.popup.close()
         if self.tray:
             self.tray.stop()
@@ -573,6 +608,7 @@ class App:
         self.apply_popup()
         self.apply_keys()
         self.apply_tray()
+        self.area_report = None
         self.game_overlay.clear()
         self.overlay.moving = self.overlay.hidden = self.game_overlay.hidden = False
         self._refresh_captions()
@@ -736,7 +772,7 @@ class App:
         if action == "start":
             self.toggle()
         elif action == "move":
-            self.overlay.toggle_moving()
+            self.move_caption()
         elif action == "repeat":
             for overlay in self._captions():
                 overlay.repeat()
@@ -796,7 +832,7 @@ class App:
         self.start_button.configure(state="normal")
         waiting, self.after_load = self.after_load, []
         if error:
-            self.set_status(tr("Não consegui carregar os modelos: {e}", e=error))
+            self.set_status(tr("Não consegui carregar os modelos: {e}", e=error), "bad")
             self.show_error()
             return
         self.set_status(tr("Pronto."))
@@ -823,6 +859,8 @@ class App:
         self.overlay.captions.clear()
         self.game_overlay.captions.clear()
 
+        self.set_state("names", tr("Conectando…"), "wait")
+
         def status(text):
             self.post(self.set_status, text)
 
@@ -848,8 +886,9 @@ class App:
         self.start_button.configure(text=tr("Parar"))
         self.apply_game_chat(False)
         if not self.recognizer.gpu:
-            self.set_names(tr("Sem placa NVIDIA.") if self.light else
-                           tr("Sem placa NVIDIA. Se ficar lento, ligue o Modo leve em Ajustes."))
+            self.notice.configure(text=tr("Sem placa NVIDIA.") if self.light else
+                                  tr("Sem placa NVIDIA. Se ficar lento, ligue o Modo leve em Ajustes."),
+                                  text_color=theme.MUTED)
 
     @staticmethod
     def _give_way(light: bool) -> None:
@@ -873,28 +912,40 @@ class App:
         """Liga ou desliga a leitura conforme os Ajustes; sem área marcada, pede uma."""
         self._stop_game_chat()
         if not self.config["game_chat"]:
+            self.set_state("game", tr("Desligado"), "off")
             return
         if not self.config["chat_region"]:
+            self.set_state("game", tr("Falta marcar a área"), "bad")
             if ask:
                 self.select_area()
             return
         if not self.running:
+            self.set_state("game", tr("Parado"), "off")
             return
+        self.set_state("game", tr("Procurando o chat…"), "wait")
         session, pipeline = self.session, self.pipeline
 
         def message(name, text):
             if session == self.session and self.running:
-                pipeline.push_game(name, text, game.names.shown.get(name, ("", name)) if name else ())
+                who = game.names.shown.get(name, ("", name)) if name else ()
+                wanted = who and self.config["nick_pictures"] and not self.corrections.nick(*who)  # corrigido à mão vale mais
+                pipeline.push_game(name, text, who, game.pictures.get(name) if wanted else None)
 
         def failed(error):
-            self.post(self.set_names, tr("Não consegui ler o chat do jogo: {e}", e=error))
+            self.post(self.set_state, "game", tr("Não consegui ler: {e}", e=error), "bad")
             self.post(self.show_error)
 
         game = self.game = GameChat(lambda: self.config["chat_region"], message, failed, light=self.light,
                              numbered=self.config["chat_numbered"],
                              on_numbered=lambda: self.post(self.set, "chat_numbered", True),
-                                    corrections=self.corrections)
+                                    corrections=self.corrections, nicks=NICKS,
+                                    on_seen=lambda seen: self.post(self.chat_seen, session, seen))
         self.game.start()
+
+    def chat_seen(self, session: int, seen: bool) -> None:
+        """Avisa na lateral quando o chat do jogo sai da vista e quando ele reaparece."""
+        if session == self.session and self.running:
+            self.set_state("game", *((tr("Lendo"), "on") if seen else (tr("Fora da vista: não dá para ler"), "bad")))
 
     def _stop_game_chat(self) -> None:
         if self.game:
@@ -913,8 +964,15 @@ class App:
 
     def _area_selected(self, region) -> None:
         self.selector = None
-        self.root.deiconify()
         if region:
+            self.check_area(region)  # antes de a janela voltar para a frente do jogo
+        else:
+            self.root.deiconify()
+        if region:
+            if region != self.config["chat_region"]:  # a área antiga podia cortar os números dos jogadores
+                if self.game:
+                    self.game.names.path = None  # não grava de novo ao parar
+                NICKS.unlink(missing_ok=True)
             self.set("chat_region", region)
             self.set("chat_numbered", False)
             self.set("game_chat", True)
@@ -926,6 +984,41 @@ class App:
         if region:
             self.notice.configure(text=tr("Área do chat marcada."), text_color=theme.GREEN)
 
+    def check_area(self, region=None) -> None:
+        """Fotografa a área com o app fora da frente e mostra o que deu para ler."""
+        region = region or self.config["chat_region"]
+        if not region or self.checking:
+            return
+        self.checking = True
+        self.area_report = {"busy": True}
+        self.root.iconify()
+
+        def shoot():
+            try:
+                image = grab(region)
+            except Exception as e:
+                print(f"[área] {type(e).__name__}: {e}")
+                image = None
+            self.root.deiconify()
+            threading.Thread(target=read, args=(image,), daemon=True).start()
+
+        def read(image):
+            report = None
+            try:
+                if image is not None:
+                    report = check(image, Reader(self.config["light_mode"]))
+            except Exception as e:
+                print(f"[área] {type(e).__name__}: {e}")
+            self.post(self._area_checked, report)
+
+        self.root.after(350, shoot)
+
+    def _area_checked(self, report) -> None:
+        self.checking = False
+        self.area_report = report or {"failed": True}
+        if self.tab == "Chat do jogo":
+            self.show_tab(self.tab)
+
     def stop(self) -> None:
         self.running = self.listening = False
         self._stop_game_chat()
@@ -933,7 +1026,9 @@ class App:
             thread.stop()
         self.speakers.clear()
         self.start_button.configure(text=tr("Iniciar"))
-        self.set_status(tr("Parado."))
+        self.set_status(tr("Parado"))
+        self.set_state("names", tr("Desligado"), "off")
+        self.set_state("game", tr("Parado" if self.config["game_chat"] else "Desligado"), "off")
         self.set_level(0)
 
     def show_caption(self, session: int, caption) -> None:
@@ -953,14 +1048,17 @@ class App:
         else:
             overlay = None if caption.chat and self.config["chat_history_only"] else self.overlay
         line = Line(time.strftime("%H:%M"), caption.name, caption.text, icon, caption.source, caption.language,
-                    caption.engine, caption.who, key)
+                    caption.engine, caption.who, key, picture=caption.picture, at=time.monotonic())
         self._mark(line)
         if overlay:
-            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None, line.marked)
+            overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None, line.marked,
+                         caption.picture)
         if not caption.final:
             return
         if not caption.chat:
-            self.set_status(tr("Ouvindo o TeamSpeak. Atraso: {delay} s", delay=f"{caption.delay:.1f}"))
+            self.set_status(tr("Ouvindo · atraso {delay} s", delay=f"{caption.delay:.1f}"))
+        if caption.game and self.states["game"][1] == "on":
+            self.set_state("game", tr("Lendo · última {hour}", hour=line.when), "on")
         save_history(f"{icon} {caption.name}".strip(), caption.text)
         self.entries.append(line)
         self._write(line)

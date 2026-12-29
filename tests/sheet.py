@@ -16,7 +16,7 @@ text = base64.b64encode(out.getvalue()).decode()
 for i in range(0, len(text), 4000):
     print("IMG:" + text[i:i + 4000])
 # uma das telas em tamanho real, para conferir a letra
-out = io.BytesIO(); next(i for f, i in zip(files, images) if f.name == "25-frase.png").crop((0, 0, 960, 340)).save(out, "JPEG", quality=85)
+out = io.BytesIO(); next(i for f, i in zip(files, images) if f.name == "1-historico.png").crop((280, h - 200, 960, h - 40)).save(out, "JPEG", quality=85)
 text = base64.b64encode(out.getvalue()).decode()
 for i in range(0, len(text), 4000):
     print("GRANDE:" + text[i:i + 4000])

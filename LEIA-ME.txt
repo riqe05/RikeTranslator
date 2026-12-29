@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 3.5.1
+﻿RIKETRANSLATOR 4.0
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -18,8 +18,12 @@ Chat do jogo (SeaBattles)
 Chat do jogo > "Marcar área do chat" e arraste em volta das mensagens.
 Depois é só Iniciar. O chat precisa ficar aberto e a legenda fora dessa área.
 Lê inglês, espanhol e turco, sem enviar imagens para a internet.
-Para não ocupar a legenda, use "Só no histórico" (há uma opção para cada
-chat). Em Chat do jogo, "Em outro lugar" dá a ele uma legenda separada.
+Marque o chat inteiro, começando antes do número. O app confere a área e avisa se
+ela corta as linhas ou se é baixa demais.
+Para não ocupar a legenda, use "Só no histórico" (há uma opção para cada chat).
+Em Legenda, "Mover legenda do chat do jogo" dá a ele uma legenda separada.
+Ajustes > Chat > "Usar o Google nos chats" traduz melhor as gírias (o texto dos
+chats é enviado ao Google; a voz continua no PC).
 Em Ao vivo, "Dividir TS3 / Jogo" põe o TeamSpeak de um lado e o chat do jogo do outro.
 
 Frases em Ao vivo
@@ -27,10 +31,10 @@ Pare o mouse numa frase para ver o que foi dito no idioma original.
 ↻ traduz de novo com o outro tradutor (com o Google, a frase é enviada a ele).
 Clique na frase para responder no idioma daquela pessoa.
 Botão direito corrige a tradução ou o nick; o app lembra da correção.
-Em Ajustes > Destaques, escolha palavras que deixam a frase em laranja.
+Em Ajustes > Geral > Destaques, escolha palavras que deixam a frase em laranja.
 
 PC mais fraco
-Ajustes > Modo leve. Usa modelos menores (outro download na primeira vez) e pesa
+Ajustes > Geral > Modo leve. Usa modelos menores (outro download na primeira vez) e pesa
 menos no jogo. A tradução fica mais simples e a legenda sai no fim da frase.
 
 Atalhos (dá para trocar em Ajustes > Atalhos):
@@ -38,16 +42,15 @@ Atalhos (dá para trocar em Ajustes > Atalhos):
          Ctrl+Alt+H esconder, Ctrl+Alt+M mover a legenda,
          Ctrl+Alt+T responder (caixinha por cima do jogo).
 No CS2 use "tela cheia em janela".
-No TeamSpeak desligue o pacote de sons.
 
 Arquivos (histórico, dicionário, correções, log): %USERPROFILE%\.rike-translator
-Erro? Ajustes > Copiar registro de erro. Se o app nem abrir, mande o arquivo
+Erro? Ajustes > Ajuda > Copiar registro de erro. Se o app nem abrir, mande o arquivo
 rike.log (ou instalacao.log) dessa pasta.
 
 Ao abrir, o app consulta o GitHub para avisar se há versão nova. O botão
 "Atualizar" baixa a versão numa pasta ao lado desta e abre. A pasta antiga fica
 como cópia: para voltar a ela, apague a pasta nova.
-Na opção Google, o texto reconhecido, o dos chats e o que você digita na
+Com o Google na Tradução, o texto reconhecido, o dos chats e o que você digita na
 resposta são enviados ao Google.
 Modelos: Whisper (MIT) e NLLB-200 (CC BY-NC 4.0, uso não comercial).
 
@@ -60,6 +63,10 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+4.0 - visual novo: Ajustes em abas, prévia na tela Legenda, legenda arredondada, falas seguidas agrupadas e três
+      bolinhas de situação; Google só nos chats (opcional); espera a mensagem inteira; confere a área do chat;
+      um nome só por frase; ignora os avisos de voz do TeamSpeak
+      chat do jogo: nicks iguais aos do jogo, com símbolos e emojis; avisos do ADM separados; lê com o mar atrás
 3.5.1 - traduz também o chat geral do servidor do TeamSpeak (dá para desligar em Ajustes)
 3.5 - frases em Ao vivo: traduzir de novo, ver a original, responder com um clique, corrigir tradução e nick,
       destacar palavras; atalhos à escolha; iniciar junto com o TeamSpeak; atualizar com um botão

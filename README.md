@@ -6,6 +6,7 @@ Legendas traduzidas em tempo real para quem fala no TeamSpeak 3, por cima do jog
 - Legenda de até 3 linhas, com o nome de quem está falando.
 - Vários idiomas, com tradução no próprio PC ou pelo Google.
 - Traduz também o chat do TeamSpeak e o chat do jogo (área marcada na tela, com dicionário pirata).
+- No chat do jogo, os nicks aparecem iguais, com símbolos e emojis, e dá para usar o Google só nos chats.
 - A resposta rápida mostra a tradução enquanto você digita.
 - Histórico, dicionário do grupo e resposta rápida, inclusive por atalho durante o jogo.
 - App em português ou inglês, com opção de continuar em segundo plano.
@@ -27,7 +28,8 @@ Na primeira vez são baixados alguns GB de modelos.
 
 ## Privacidade e uso
 
-Na opção Google, o texto reconhecido, o dos chats e o que você digita na resposta são enviados ao Google.
+Com o Google na Tradução, o texto reconhecido, o dos chats e o que você digita na resposta são enviados ao Google.
+Com "Usar o Google nos chats", só o texto dos chats é enviado.
 O chat do jogo é lido no próprio PC; a imagem da tela não é enviada nem guardada.
 Modelos: Whisper (MIT) e NLLB-200 (CC BY-NC 4.0, **uso não comercial**).
 

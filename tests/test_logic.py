@@ -58,9 +58,9 @@ for light in (False, True):
 # nome que grudava em todo mundo
 sp = Speakers(); sp.start("Aberto", 0.0)
 def turn(name, a, b): sp.start(name, a); sp.stop(name, b)
-turn("Ana", 5, 7); assert sp.between(5, 7) == "Ana + Aberto"  # ainda pode ser conversa de verdade
+turn("Ana", 5, 7); assert sp.between(5, 7) == "Ana"  # um nome só: quem começou junto com a frase
 turn("Ana", 40, 42); assert sp.between(40, 42.3) == "Ana", sp.between(40, 42.3)
-turn("Bob", 50, 52); turn("Ana", 50, 52); assert sp.between(50, 52) in ("Ana + Bob", "Bob + Ana")
+turn("Bob", 50, 52); turn("Ana", 50, 52); assert sp.between(50, 52) in ("Ana", "Bob")
 assert sp.between(60, 62) == "Aberto"                          # sozinho, continua com o nome dele
 turn("Ana", 71, 71.3); assert sp.between(70, 74) == "Aberto"   # um "ok" no meio de uma fala comprida
 assert sp.endless(20) == {"Aberto"} and not sp.endless(10)
@@ -142,7 +142,7 @@ for overlap in (0, .2, .5):
     assert abs(got_[0][2] - 1.9) < .15 and got_[1][1] >= 1.5, (overlap, got_)
 assert [x[0] for x in dialog([("Ana", .1, 4), ("Bob", 1.5, 2)], 5)] == ["Ana"]                    # um "ok" no meio
 assert [x[0] for x in dialog([("Ana", .1, 2), ("Bob", 1.8, 3.6), ("Cem", 3.4, 5.5)], 6.5)] == ["Ana", "Bob", "Cem"]
-assert dialog([("Ana", .1, 3), ("Bob", .1, 3)], 4)[0][0] in ("Ana + Bob", "Bob + Ana")             # juntos de verdade
+assert dialog([("Ana", .1, 3), ("Bob", .1, 3)], 4)[0][0] in ("Ana", "Bob")             # juntos de verdade
 assert [x[0] for x in dialog([("Ana", .1, 3), ("Bob", .1, 1.5)], 4)] == ["Ana"]
 assert [x[0] for x in dialog([("Ana", .1, 2)], 4)] == ["Ana"]
 
@@ -156,6 +156,9 @@ for i in range(40):
     if i == 20: sp.stop("Ana", 2.0); sp.start("Bob", 2.0)
     cap.handle(loud_, i / 10)
 assert [x for x in parts if x.final], "não separou"
+# microfone aberto com barulho enquanto outra pessoa fala: o nome é o dela, em qualquer ordem
+sp = Speakers(); sp.start("Barulho", 0.0); sp.start("Ana", 6.0); sp.stop("Ana", 8.0); assert sp.between(6.1, 8.0) == "Ana" and sp.doubts == 1
+sp.start("Bob", 9.0); sp.stop("Barulho", 11.0); sp.stop("Bob", 11.0); assert sp.between(9.1, 11.0) == "Bob" and sp.between(3, 5) == "Barulho"
 # "só no histórico" das versões antigas continua valendo
 import json
 old = pathlib.Path(tempfile.mkdtemp()) / "config.json"
@@ -237,6 +240,32 @@ for bad in ("S", "F", "Shift+S", "Ctrl+", "", "Ctrl+Ç", "Num1"): assert hotkeys
 assert all(hotkeys.parse(combo) for combo in hotkeys.DEFAULT_KEYS.values())
 from rike.pages import KEYS; assert set(KEYS) == set(hotkeys.DEFAULT_KEYS) and all(x in i18n.EN for x in KEYS.values())
 
+# Google só nos chats, e nova tentativa antes de deixar para o PC
+from rike import engine as engine_
+class Seen:
+    blocked_until = 0; used = []
+    def translate(self, text, a, b, e, final=True): self.used.append(e); return text
+c.reset(); c["chat_google"] = True; p = Pipeline(c, who, d, Rec2(), Seen(), None, print, Corrections(path)); who.name = ""
+p.process(seg); p.process_chat("a", "x"); p.process_game("a", "we need more ships here"); assert Seen.used == ["offline", "google", "google"], Seen.used; c["chat_google"] = False
+tries = []
+def web(fail):
+    def call(text, a, b):
+        tries.append(1)
+        if len(tries) <= fail: raise OSError
+        return "ok"
+    return call
+t = Translator(Off(), web(1)); assert t.translate("x", "tr", "pt", "google") == "ok" and len(tries) == 2 and t.blocked_until == 0
+tries.clear(); t = Translator(Off(), web(99)); now_ = time.monotonic(); assert t.translate("x", "tr", "pt", "google").startswith("[tur") and 15 < t.blocked_until - now_ < 25
+for _ in range(5): t.blocked_until = 0; t.translate("x", "tr", "pt", "google")
+assert 290 < t.blocked_until - time.monotonic() <= 300
+# avisos de voz do próprio TeamSpeak
+from rike.announcer import is_notice
+for x in ("Microfone activado", "Microphone muted. Microphone activated.", "User joined your channel", "O usuário juntou-se ao seu canal.", "You were moved to another channel"): assert is_notice(x, "Ana"), x
+for x in ("my microphone was muted during the fight", "come to my channel", "o som do jogo está alto", "", "vamos para o canal"): assert not is_notice(x), x
+assert is_notice("Connected") and not is_notice("Connected", "Ana")
+class Voice: transcribe = lambda self, pcm, lang: ("User joined your channel", "en")
+assert Pipeline(c, who, d, Voice(), Seen(), None, print, Corrections(path)).process(seg) is None
+
 c["api_key"] = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"
 logs.PATH.write_text(f"auth apikey={c['api_key']}\nerro em {pathlib.Path.home()}/x url ?client=gtx&q=segredo&a=1\n", encoding="utf-8")
 report = logs.report(c)
@@ -255,7 +284,9 @@ for path in (ROOT / "rike").glob("*.py"):
                     if a.value not in i18n.EN: missing.append((path.name, a.value))
                 elif isinstance(a, ast.Constant) and isinstance(a.value, str) and " " in a.value and a.value not in i18n.EN:
                     missing.append((path.name, a.value))
-from rike.pages import PLACES
+from rike.pages import GROUPS, MOVERS, PLACES
+from rike.status import PARTS
+missing += [x for x in [*GROUPS, *MOVERS.values(), *PARTS.values()] if x not in i18n.EN]
 missing += [x for pair in PLACES.values() for x in pair if x not in i18n.EN]
 from rike.app import HINTS
 for hint in HINTS.values():
