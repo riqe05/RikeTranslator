@@ -1,4 +1,4 @@
-﻿RIKETRANSLATOR 4.0
+﻿RIKETRANSLATOR 4.0.2
 
 Primeira vez
 1. Extraia o zip e feche qualquer versão anterior.
@@ -63,6 +63,8 @@ VERSÕES
 1.5 - transparência da legenda
 1.6 - transparência só do fundo
 1.7 - legenda sem borda azul; README em inglês
+4.0.2 - os anúncios da aliança no chat do jogo aparecem separados, com o nome de quem anunciou e em destaque;
+      turco escrito todo em maiúsculas ou sem acento é traduzido melhor.
 4.0 - visual novo: Ajustes em abas, prévia na tela Legenda, legenda arredondada, falas seguidas agrupadas e três
       bolinhas de situação; Google só nos chats (opcional); espera a mensagem inteira; confere a área do chat;
       um nome só por frase; ignora os avisos de voz do TeamSpeak

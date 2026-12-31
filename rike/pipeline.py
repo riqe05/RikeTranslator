@@ -26,6 +26,7 @@ class Caption:
     who: tuple = ()  # chat do jogo: (número, nick lido)
     general: bool = False  # veio do chat geral do servidor
     picture: object = None  # nick recortado do jogo
+    notice: bool = False  # anúncio da aliança
 
 
 class Pipeline(threading.Thread):
@@ -131,10 +132,11 @@ class Pipeline(threading.Thread):
         source = pirata.known(text) or gamechat.detect(text)
         if source == self.target():
             return None
+        notice, name = name.startswith(gamechat.ANNOUNCED), name.removeprefix(gamechat.ANNOUNCED)
         out, engine = self.translate(text, source, game=True)
         self.shown.append(out)
         return Caption(0, name, out, True, 0.0, True, True, text, source, engine, who,
-                       picture=picture) if out else None
+                       picture=picture, notice=notice) if out else None
 
     def process(self, segment):
         name = self.speakers.between(segment.begin, segment.end, self.config["ignored"])

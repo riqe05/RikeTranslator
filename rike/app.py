@@ -265,7 +265,7 @@ class App:
         self.root.after(10, lambda: self.tab == "Ajustes" and self.show_tab("Ajustes"))
 
     def _line_place(self, line: Line) -> tuple:
-        if line.icon == "⚓":
+        if line.icon.startswith("⚓"):
             return self.game_history, GAME_COLOR
         return self.history, self.config.color_for(line.name.split(" + ")[0])
 
@@ -309,7 +309,7 @@ class App:
         line.busy = True
         self._rewrite(line)
         target, translator = self._target(), self.translator
-        text = pirata.expand(line.source, line.language) if line.icon == "⚓" else line.source
+        text = pirata.expand(line.source, line.language) if line.icon.startswith("⚓") else line.source
 
         def work():
             try:
@@ -418,7 +418,8 @@ class App:
                    save, forget if self.corrections.nick(*line.who) else None)
 
     def _mark(self, line: Line) -> None:
-        line.marked = self.config["mark"] and mentions(self.config["mark_words"], line.text, line.source)
+        line.marked = line.notice or (self.config["mark"] and
+                                      mentions(self.config["mark_words"], line.text, line.source))
 
     # ---------- avisos ----------
     def _banner(self, text: str, color: str, action: str, command):
@@ -1042,13 +1043,16 @@ class App:
         icon = "⚓" if caption.game else "✉" if caption.chat else ""
         if caption.general:
             icon += " " + tr("[Geral]")
+        if caption.notice:
+            icon += " " + tr("[Anúncio]")
         if caption.game:
             place = self.config["game_place"]
             overlay = {"junto": self.overlay, "separado": self.game_overlay}.get(place)
         else:
             overlay = None if caption.chat and self.config["chat_history_only"] else self.overlay
         line = Line(time.strftime("%H:%M"), caption.name, caption.text, icon, caption.source, caption.language,
-                    caption.engine, caption.who, key, picture=caption.picture, at=time.monotonic())
+                    caption.engine, caption.who, key, picture=caption.picture, notice=caption.notice,
+                    at=time.monotonic())
         self._mark(line)
         if overlay:
             overlay.show(key, caption.name, shown, icon, GAME_COLOR if caption.game else None, line.marked,
