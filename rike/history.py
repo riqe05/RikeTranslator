@@ -17,7 +17,7 @@ class Line:
     when: str
     name: str
     text: str
-    icon: str = ""  # "" voz, ✉ TeamSpeak, ✉ [Geral], ⚓ jogo
+    icon: str = ""  # "" voz, ✉ TeamSpeak, ✉ [Geral], ✉ [Poke], ⚓ jogo
     source: str = ""  # frase original
     language: str = ""  # código do idioma original
     engine: str = ""  # quem traduziu: offline, google ou "" (frase pronta ou corrigida)
@@ -26,7 +26,7 @@ class Line:
     marked: bool = False  # tem uma palavra de destaque
     busy: bool = False  # sendo traduzida de novo
     picture: object = None  # nick recortado do jogo
-    notice: bool = False  # anúncio da aliança: sempre em destaque
+    notice: bool = False  # anúncio da aliança ou poke: sempre em destaque
     at: float = 0.0  # quando chegou, em time.monotonic()
 
 

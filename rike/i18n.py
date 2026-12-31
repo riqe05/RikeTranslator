@@ -37,7 +37,7 @@ EN = {
     "ignorar": "ignore",
     "Idioma do app": "App language",
     "Chave do ClientQuery": "ClientQuery key",
-    "Traduzir o chat do TeamSpeak (canal e privado)": "Translate TeamSpeak chat (channel and private)",
+    "Traduzir o chat do TeamSpeak (canal, privado e poke)": "Translate TeamSpeak chat (channel, private and poke)",
     "Ao fechar no X, continuar em segundo plano": "Keep running in the background when closed with X",
     "Tamanho da letra": "Font size", "Legenda some após (s)": "Caption disappears after (s)",
     "Cor do fundo": "Background color", "Escolher": "Choose", "Padrão": "Default",
@@ -141,7 +141,7 @@ EN = {
     "Traduzir também o chat geral do servidor": "Also translate the server-wide chat", "[Geral]": "[Server]", "[Anúncio]": "[Alert]",
     "Só o que as pessoas escrevem, com [Geral] antes do nome. Desligue se vier mensagem demais.":
         "Only what people type, with [Server] before the name. Turn it off if there are too many messages.",
-    "Mostra também a tradução do que as pessoas escrevem.": "Also shows a translation of what people type.",
+    "Mostra também a tradução do que as pessoas escrevem. O poke aparece em destaque.": "Also shows a translation of what people type. Pokes are highlighted.",
     "Corrija palavras que saem erradas. Uma por linha: errado=certo.": "Fix wrong words. One per line: wrong=right.",
     "Abre as conversas traduzidas, um arquivo por dia.": "Opens the translated conversations, one file per day.",
     "Refaz o passo a passo da primeira vez, com imagens.": "Repeats the first-time walkthrough, with pictures.",

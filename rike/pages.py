@@ -276,8 +276,8 @@ def chats(app, form) -> None:
                 "Entende bem melhor gírias e abreviações. O texto dos chats do jogo e do TeamSpeak é enviado ao Google; "
                 "a voz continua no tradutor escolhido em Ao vivo.")
     form.section("Chat do TeamSpeak")
-    form.toggle("Traduzir o chat do TeamSpeak (canal e privado)", "chat",
-                "Mostra também a tradução do que as pessoas escrevem.")
+    form.toggle("Traduzir o chat do TeamSpeak (canal, privado e poke)", "chat",
+                "Mostra também a tradução do que as pessoas escrevem. O poke aparece em destaque.")
     form.toggle("Traduzir também o chat geral do servidor", "chat_general",
                 "Só o que as pessoas escrevem, com [Geral] antes do nome. Desligue se vier mensagem demais.")
     form.toggle("Só no histórico, sem legenda", "chat_history_only",

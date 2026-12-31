@@ -26,13 +26,15 @@ def serve(ok=True):
             for invoker, mode, name in (("5", "2", "Mehmet"), ("1", "2", "Rike"), ("5", "3", "Mehmet"), ("1", "3", "Rike"), ("0", "3", "Servidor"), ("8", "3", "Robo"),
                                          ("77", "3", "serveradmin"), ("9", "3", "Longe"), ("5", "1", "Mehmet")):
                 c.sendall(f"notifytextmessage schandlerid=1 targetmode={mode} msg=[b]merhaba[\\/b]\\s{mode} invokerid={invoker} invokername={name}\n\r".encode())
+            for invoker, name, msg in (("5", "Mehmet", "\\sburaya\\sgel"), ("1", "Rike", "eu"), ("5", "Mehmet", "")):
+                c.sendall(f"notifyclientpoke schandlerid=1 invokerid={invoker} invokername={name} invokeruid=abc= msg={msg}\n\r".encode())
 chats = []
 threading.Thread(target=serve, daemon=True).start()
 q = TS3Query("K", Speakers(), lambda t: None, lambda n: None, lambda *m: chats.append(m), port=port)
 q.start(); time.sleep(1.2); q.stop(); q.join(2)
 assert chats == [("Mehmet", "merhaba 2", False), ("Mehmet", "merhaba 3", True), ("Longe", "merhaba 3", True),
-                 ("Mehmet", "merhaba 1", False)], chats  # no geral, só pessoas
-assert any("notifytextmessage" in g for g in got)
+                 ("Mehmet", "merhaba 1", False), ("Mehmet", "buraya gel", False, True)], chats  # no geral, só pessoas
+assert any("notifytextmessage" in g for g in got) and any("event=notifyclientpoke" in g for g in got)
 assert plain("[URL]http://x.com[/URL] [color=red]oi[/color] [1]") == "http://x.com oi [1]"
 for ok, expected in ((True, True), (False, False)):
     threading.Thread(target=serve, args=(ok,), daemon=True).start()
@@ -48,6 +50,8 @@ p = Pipeline(c, Speakers(), d, Rec(), Translator(Off()), caps.append, print); p.
 p.push_chat("Mehmet", "selam", True); time.sleep(.3)
 c["ui_language"] = "en"; p.push_chat("Mehmet", "selam"); time.sleep(.3); p.stop(); p.join(2)
 assert [x.text for x in caps] == ["[tur_Latn>por_Latn]selam", "[tur_Latn>eng_Latn]selam"] and caps[0].chat and [x.general for x in caps] == [True, False], caps
+
+poke = p.process_chat("Mehmet", "buraya gel", False, True); assert poke.notice and poke.chat and not poke.general
 
 # modo leve: sem prévias, e as frases prontas continuam saindo
 for light in (False, True):
