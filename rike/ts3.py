@@ -101,7 +101,7 @@ class Speakers:
 
 class TS3Query(threading.Thread):
     def __init__(self, api_key: str, speakers: Speakers, on_status, on_person,
-                 on_chat=lambda name, text, general: None, host="127.0.0.1", port=25639):
+                 on_chat=lambda name, text, general, poke=False: None, host="127.0.0.1", port=25639):
         super().__init__(daemon=True, name="ts3")
         self.api_key, self.speakers = api_key.strip(), speakers
         self.on_status, self.on_person, self.on_chat = on_status, on_person, on_chat
@@ -144,7 +144,7 @@ class TS3Query(threading.Thread):
             self._reset()
             sock.settimeout(0.5)
             self._send(sock, f"auth apikey={self.api_key}")
-            for event in ("notifytalkstatuschange", "notifytextmessage", "notifyconnectstatuschange"):
+            for event in ("notifytalkstatuschange", "notifytextmessage", "notifyclientpoke", "notifyconnectstatuschange"):
                 self._send(sock, f"clientnotifyregister schandlerid=0 event={event}")
             self._list(sock, "")
             buffer, pinged, authenticated = b"", time.monotonic(), False
@@ -252,6 +252,11 @@ class TS3Query(threading.Thread):
             text = plain(event.get("msg", ""))
             if text:
                 self.on_chat(event.get("invokername", ""), text, mode == "3")
+        elif line.startswith("notifyclientpoke "):
+            event = parse(line)
+            text = plain(event.get("msg", ""))  # poke sem mensagem: não há o que traduzir
+            if text and event.get("invokerid") != self.me.get(event.get("schandlerid", "") or self.selected):
+                self.on_chat(event.get("invokername", ""), text, False, True)
         elif line.startswith("clid="):
             tab = (self.pending[0][0] if self.pending else "") or self.selected
             if tab == "?":

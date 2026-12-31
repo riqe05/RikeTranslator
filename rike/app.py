@@ -902,11 +902,11 @@ class App:
         except Exception as e:
             print(f"[prioridade] {type(e).__name__}: {e}")
 
-    def on_chat(self, session: int, name: str, text: str, general: bool = False) -> None:
+    def on_chat(self, session: int, name: str, text: str, general: bool = False, poke: bool = False) -> None:
         """Chamado pela thread do TeamSpeak."""
         if (session == self.session and self.running and self.config["chat"] and name not in self.config["ignored"]
                 and (self.config["chat_general"] or not general)):
-            self.pipeline.push_chat(name, text, general)
+            self.pipeline.push_chat(name, text, general, poke)
 
     # ---------- chat do jogo ----------
     def apply_game_chat(self, ask: bool = True) -> None:
@@ -1044,7 +1044,7 @@ class App:
         if caption.general:
             icon += " " + tr("[Geral]")
         if caption.notice:
-            icon += " " + tr("[Anúncio]")
+            icon += " " + (tr("[Anúncio]") if caption.game else "[Poke]")
         if caption.game:
             place = self.config["game_place"]
             overlay = {"junto": self.overlay, "separado": self.game_overlay}.get(place)
