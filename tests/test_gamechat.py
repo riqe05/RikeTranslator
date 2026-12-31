@@ -210,5 +210,17 @@ class Pictures(Lines):
 shade = iter(range(9)); got.clear(); game.memory.seen.clear(); game.last = None; game.step(Pictures(["64 | [TUR] Ana: come here with ships"]))
 assert got == [("[TUR] Ana", "come here with ships")] and game.pictures["[TUR] Ana"] is ana
 assert pipe.process_game("x", "come here", ("64", "Ana"), ana).picture is ana
+# anúncio da aliança: verde, sem número, separado do jogador de cima e com o nome de quem anunciou
+ad = ["[Anúncio da aliança] marina. [BOZ]: herkes 6-1 ada herkess", "88 | Lobo[tD]: foi pra onde capitão?", "[Anúncio da aliança] marina. [BOZ]: ARKDASLAR ADA İPTALL", "GITMEYIN 6-1 ee"]
+assert gamechat.parse(ad) == [("", "[Anúncio] marina", "herkes 6-1 ada herkess"), ("88", "Lobo[tD]", "foi pra onde capitão?"), ("", "[Anúncio] marina", "ARKDASLAR ADA İPTALL GITMEYIN 6-1 ee")], gamechat.parse(ad)
+assert gamechat.has_numbers(ad[:1]) and gamechat.has_headers(ad[:1])
+assert gamechat.parse(["[Alliance announcement] Ana [WAR]: all to 6-1"]) == [("", "[Anúncio] Ana", "all to 6-1")]
+assert gamechat.parse(["88 | [ALIANCA] Ana: hello friends"])[0][0] == "88" and not gamechat.NOTICE.match("[ALIANCA] Ana: hello")
+from rike import pirata as pirata_
+assert pirata_.expand("ARKDASLAR ADA İPTALL GITMEYIN 6-1", "tr") == "arkadaşlar ada iptal gitmeyin 6-1", pirata_.expand("ARKDASLAR ADA İPTALL GITMEYIN 6-1", "tr")
+assert pirata_.expand("YARDIM LAZIM", "tr") == "yardım lazım" and pirata_.expand("ALL TO 6-1", "en") == "ALL TO 6-1"
+got.clear(); alerts = gamechat.GameChat(lambda: 0, lambda n, t: got.append((n, t)), print, numbered=True, capture=lambda r: Image.new("RGB", (9, 9), (next(tints) * 20, 0, 0))); alerts.memory.first = False
+tints = iter(range(9)); alerts.step(Lines(ad)); alerts.step(Lines(ad)); assert [n for n, _t in got] == ["[Anúncio] marina", got[1][0], "[Anúncio] marina"] and got[1][0].startswith("Lobo") and len(got) == 3, got
+told = pipe.process_game("[Anúncio] marina", "everyone come to the island"); assert told.notice and told.name == "marina", told
 assert not errors
 print("CHAT DO JOGO OK")

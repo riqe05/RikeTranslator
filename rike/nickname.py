@@ -63,6 +63,19 @@ def borders(line, first: int, last: int) -> tuple:
     return start, last + 1, last + 1
 
 
+def announced(line, unit: float = 0):
+    """Nick de um anúncio, "[Anúncio da aliança] nick [CLÃ]: mensagem": fica entre os dois espaços maiores."""
+    height = line.shape[0]
+    columns = _runs((line.max(axis=2) > 95).any(axis=0))
+    wide = [(a[1], b[0]) for a, b in zip(columns, columns[1:]) if b[0] - a[1] >= height * 0.22]
+    if len(wide) < 2 or wide[1][0] - wide[0][1] < height * 0.5:
+        return None
+    picture = cut(line[:, max(0, wide[0][1] - 1):wide[1][0] + 1], unit)
+    if picture:
+        picture.info["nick"] = 0  # não tem sigla na frente
+    return picture
+
+
 def cut(line, unit: float = 0):
     """`line`: pontos (altura, largura, RGB) só com o nick; `unit`: altura comum das linhas deste chat.
     Devolve a imagem com fundo transparente, ou None."""

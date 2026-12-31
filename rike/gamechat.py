@@ -18,6 +18,9 @@ STAFF = re.compile(r"^\s*([A-Z]{2,10})\s*[|¦]\s*([^:]{1,40}:.*)$")
 # avisos da equipe, em vermelho: "ADM | Nome: aviso" ou só "ADM | aviso"; a barra e uma letra podem se perder na leitura
 TAGS = ("ADM", "ADMIN", "MOD", "SMOD")
 TAG = re.compile(r"^\W*(ADMIN|SMOD|ADM|MOD|DM)\s*[|¦]?\s*(.*)$")
+# "[Anúncio da aliança] Nome [CLÃ]: mensagem", todo em verde e sem número; o jogo pode estar em outro idioma
+NOTICE = re.compile(r"^\W{0,3}(?=[^\]]{9})([^\]:|\d]{0,30}?(?:an[uú]n[cç]|announ|duyuru|aviso|alian[cçz]|allian|ittifak)[^\]:]{0,30})\]\s*([^:]{1,40}):\s*(.*)$", re.I)
+ANNOUNCED = "[Anúncio] "  # começo do nome nas mensagens que são anúncio
 WHISPER = re.compile(r"^\W*whis\w{2,5}(?:[\s|¦:]|[Il!](?=[\s|¦]*\d))*(?:(?:from|to)\b[\s|¦:]*)?", re.I)  # mensagem privada do jogo
 SYSTEM = re.compile(r"\bbanned for \S+ by system\b", re.I)  # aviso automático, não é fala de ninguém
 LINK = re.compile(r"\bhttp?s?\s*:?\s*//\S*", re.I)
@@ -106,12 +109,13 @@ def clean_name(name: str) -> str:
 
 
 def has_headers(lines: list) -> bool:
-    return any(HEADER.match(line) or STAFF.match(line) for line in lines)
+    return any(HEADER.match(line) or STAFF.match(line) or NOTICE.match(line) for line in lines)
 
 
 def has_numbers(lines: list) -> bool:
-    """Tem alguma linha "número | nome:"? Só o chat do jogo é assim; outras janelas não."""
-    return any((found := HEADER.match(line)) and (found.group(1) or found.group(2)) for line in lines)
+    """Tem alguma linha "número | nome:" ou anúncio? Só o chat do jogo é assim; outras janelas não."""
+    return any(NOTICE.match(line) or ((found := HEADER.match(line)) and (found.group(1) or found.group(2)))
+               for line in lines)
 
 
 def parse(lines: list, known=()) -> list:
@@ -128,7 +132,11 @@ def parse(lines: list, known=()) -> list:
         if (private := WHISPER.match(line)) and HEADER.match(line[private.end():]):
             line = line[private.end():]
         header, staff = HEADER.match(line), STAFF.match(line)
-        if staff:
+        if notice := NOTICE.match(line):
+            name = re.sub(r"\s*\[[^\]]{0,8}\]?\s*$", "", notice.group(2))
+            current = ["", ANNOUNCED + clean_name(name), notice.group(3).strip()]
+            out.append(current)
+        elif staff:
             tag, (name, _colon, text) = staff.group(1), staff.group(2).partition(":")
             tag = "" if tag == "WHISPER" else (get_close_matches(tag, TAGS, 1, 0.75) or [tag])[0]
             current = ["", f"{tag} {clean_name(name)}".strip(), text.strip()]
@@ -409,6 +417,9 @@ class Reader:
         a cor diz onde um acaba e a outra começa."""
         x, top, bottom, right = max(0, int(x)), max(0, int(top)), int(bottom) + 1, int(right) + 1
         line = pixels[top:bottom, x:right].astype(int)
+        if NOTICE.match(text):  # a linha inteira é verde: a cor não separa nada
+            self.picture = nickname.announced(line, self.unit)
+            return text
         height = bottom - top
         strong = line.max(axis=2)
         colored = (strong - line.min(axis=2) > 60) & (strong > 110)
@@ -592,7 +603,7 @@ class GameChat(threading.Thread):
         found, shown = getattr(reader, "pictures", {}), []
         for number, name, text in messages:
             number = self.names.real_number(number, name)
-            number = number or ("" if name.split(" ")[0] in TAGS else self.names.number_of(name))
+            number = number or ("" if name.split(" ")[0] in TAGS or name.startswith(ANNOUNCED) else self.names.number_of(name))
             best = self.names.best(number, name)
             shown.append((number, best, text))
             self._keep_picture(number, best, found.get((number, name)) or found.get(("", name)))

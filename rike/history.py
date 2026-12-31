@@ -26,6 +26,7 @@ class Line:
     marked: bool = False  # tem uma palavra de destaque
     busy: bool = False  # sendo traduzida de novo
     picture: object = None  # nick recortado do jogo
+    notice: bool = False  # anúncio da aliança: sempre em destaque
     at: float = 0.0  # quando chegou, em time.monotonic()
 
 
@@ -158,7 +159,7 @@ class History:
                 return
 
     def _put(self, where: str, tag: str, line: Line, color: str, last: bool) -> None:
-        icon = "" if self.narrow and line.icon == "⚓" else line.icon  # o título da coluna já diz de onde vem
+        icon = "" if self.narrow and line.icon.startswith("⚓") else line.icon  # o título da coluna já diz de onde vem
         box, name_tag = self.text, f"c{color}"
         box.tag_configure(name_tag, foreground=color, font=self.name_font)
         joined = tag in self.joined

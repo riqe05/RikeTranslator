@@ -10,7 +10,7 @@ ABBREVIATIONS = {
            "bn": "bien", "dnd": "dónde", "pa": "para", "toy": "estoy", "ta": "está", "aki": "aquí", "grax": "gracias",
            "xfa": "por favor", "boen": "bien"},
     "tr": {"slm": "selam", "mrb": "merhaba", "nbr": "ne haber", "tmm": "tamam", "tm": "tamam", "tşk": "teşekkürler",
-           "tsk": "teşekkürler", "kib": "kendine iyi bak", "bşy": "bir şey", "kank": "kanka", "knk": "kanka", "eywellah": "eyvallah", "eyw": "eyvallah", "gelyon": "geliyor musun"},
+           "tsk": "teşekkürler", "kib": "kendine iyi bak", "bşy": "bir şey", "kank": "kanka", "arkdaslar": "arkadaşlar", "arkdaşlar": "arkadaşlar", "arkadaslar": "arkadaşlar", "knk": "kanka", "eywellah": "eyvallah", "eyw": "eyvallah", "gelyon": "geliyor musun"},
 }
 
 # mensagens inteiras com tradução fixa (só quando o app está em português)
@@ -36,7 +36,19 @@ def phrase(text: str, language: str):
     return PHRASES.get(language, {}).get(re.sub(r"\s+", " ", key))
 
 
+def tidy_turkish(text: str) -> str:
+    """Tudo em maiúsculas e letra repetida no fim ("GİTMEYİN", "herkess") atrapalham os tradutores."""
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) > 6 and sum(c.isupper() for c in letters) > 0.7 * len(letters):
+        # sem teclado turco, "GITMEYIN" quer dizer "gitmeyin": as outras vogais da palavra dizem qual é o i
+        text = " ".join(w.replace("İ", "i").replace("I", "i" if re.search("[EİÖÜeiöü]", w) else "ı").lower()
+                        for w in text.split())
+    return re.sub(r"([bcçdfgğhjklmnprsştvyz])\1+\b", r"\1", text)
+
+
 def expand(text: str, language: str) -> str:
+    if language == "tr":
+        text = tidy_turkish(text)
     table = ABBREVIATIONS.get(language, {})
     return re.sub(r"[^\W_]+(?:'\w+)?", lambda m: table.get(m.group().lower(), m.group()), text)
 

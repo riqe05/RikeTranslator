@@ -138,7 +138,7 @@ EN = {
     "Abre uma caixinha em cima do jogo para escrever e copiar a tradução.":
         "Opens a small box over the game to type and copy the translation.",
     "O app fica perto do relógio e continua legendando.": "The app stays near the clock and keeps captioning.",
-    "Traduzir também o chat geral do servidor": "Also translate the server-wide chat", "[Geral]": "[Server]",
+    "Traduzir também o chat geral do servidor": "Also translate the server-wide chat", "[Geral]": "[Server]", "[Anúncio]": "[Alert]",
     "Só o que as pessoas escrevem, com [Geral] antes do nome. Desligue se vier mensagem demais.":
         "Only what people type, with [Server] before the name. Turn it off if there are too many messages.",
     "Mostra também a tradução do que as pessoas escrevem.": "Also shows a translation of what people type.",
